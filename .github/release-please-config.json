@@ -63,6 +63,5 @@
   "draft-pull-request": false,
   "prerelease": false,
   "pull-request-header": "An automated release has been created for you.",
-  "separate-pull-requests": true,
-  "signoff": "SHT Bot <61149376+sht-bot@users.noreply.github.com>"
+  "separate-pull-requests": true
 }
