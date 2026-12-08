@@ -14,40 +14,52 @@
   ],
   "packages": {
     "apps/trogon_commanded": {
-      "component": "trogon_commanded"
+      "component": "trogon_commanded",
+      "initial-version": "0.0.1"
     },
     "apps/trogon_result": {
-      "component": "trogon_result"
+      "component": "trogon_result",
+      "initial-version": "0.0.1"
     },
     "apps/trogon_error": {
-      "component": "trogon_error"
+      "component": "trogon_error",
+      "initial-version": "0.0.1"
     },
     "apps/trogon_typeprovider": {
-      "component": "trogon_typeprovider"
+      "component": "trogon_typeprovider",
+      "initial-version": "0.0.1"
     },
     "apps/trogon_proto": {
-      "component": "trogon_proto"
+      "component": "trogon_proto",
+      "initial-version": "0.0.1"
     },
     "apps/trogon_object_id": {
-      "component": "trogon_object_id"
+      "component": "trogon_object_id",
+      "initial-version": "0.0.1"
     },
     "apps/trogon_ecto": {
-      "component": "trogon_ecto"
+      "component": "trogon_ecto",
+      "initial-version": "0.0.1"
     },
     "apps/trogon_dispatcher": {
-      "component": "trogon_dispatcher"
+      "component": "trogon_dispatcher",
+      "initial-version": "0.0.1"
     },
     "apps/eventstore_dashboard": {
-      "component": "eventstore_dashboard"
+      "component": "eventstore_dashboard",
+      "initial-version": "0.0.1"
     },
     "apps/trogon_credo": {
-      "component": "trogon_credo"
+      "component": "trogon_credo",
+      "initial-version": "0.0.1"
     },
     "apps/trogon_test": {
-      "component": "trogon_test"
+      "component": "trogon_test",
+      "initial-version": "0.0.1"
     },
     "apps/trogon_configurable": {
-      "component": "trogon_configurable"
+      "component": "trogon_configurable",
+      "initial-version": "0.0.1"
     }
   },
   "plugins": [
@@ -63,5 +75,6 @@
   "draft-pull-request": false,
   "prerelease": false,
   "pull-request-header": "An automated release has been created for you.",
-  "separate-pull-requests": true
+  "separate-pull-requests": true,
+  "bump-minor-pre-major": true
 }
