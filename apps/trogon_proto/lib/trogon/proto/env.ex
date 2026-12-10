@@ -150,7 +150,7 @@ defmodule Trogon.Proto.Env do
   # same field position across entries. Its map-type unification loses precision and flags the
   # call as "will not succeed" even though the union is correct at runtime.
   @dialyzer {:no_contracts, build_field_data: 1}
-  @spec build_field_data(%{atom() => field_config()}) ::
+  @spec build_field_data([{atom(), field_config()}]) ::
           {:ok, [{atom(), any()}]} | {:error, [Trogon.Proto.Env.LoadError.error()]}
   def build_field_data(field_configs) do
     {values, errors} =
@@ -483,7 +483,7 @@ defmodule Trogon.Proto.Env do
     end
   end
 
-  @spec extract_field_options(module()) :: map()
+  @spec extract_field_options(module()) :: [{atom(), field_config()}]
   defp extract_field_options(message_module) do
     desc = message_module.descriptor()
     field_props = message_module.__message_props__().field_props
@@ -491,7 +491,6 @@ defmodule Trogon.Proto.Env do
     desc.field
     |> Enum.map(&extract_field_option(&1, Map.fetch!(field_props, &1.number)))
     |> Enum.reject(&is_nil/1)
-    |> Map.new()
   end
 
   defp extract_field_option(field_desc, field_prop) do

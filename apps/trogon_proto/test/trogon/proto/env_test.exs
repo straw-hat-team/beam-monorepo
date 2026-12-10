@@ -204,9 +204,9 @@ defmodule Trogon.Proto.EnvTest do
       assert {:error, %Trogon.Proto.Env.LoadError{} = error} = AllTypesConfig.from_env()
 
       assert error.errors == [
-               %{env_var: "PORT", field: :port, reason: {:invalid, "not a valid int32: \"not_an_int\""}},
-               %{env_var: "API_KEY", field: :api_key, reason: :missing},
                %{env_var: "DATABASE_URL", field: :database_url, reason: :missing},
+               %{env_var: "API_KEY", field: :api_key, reason: :missing},
+               %{env_var: "PORT", field: :port, reason: {:invalid, "not a valid int32: \"not_an_int\""}},
                %{
                  env_var: "MAX_MEMORY_MB",
                  field: :max_memory_mb,
@@ -277,9 +277,9 @@ defmodule Trogon.Proto.EnvTest do
         end
 
       assert error.errors == [
-               %{env_var: "PORT", field: :port, reason: {:invalid, "not a valid int32: \"not_an_int\""}},
-               %{env_var: "API_KEY", field: :api_key, reason: :missing},
                %{env_var: "DATABASE_URL", field: :database_url, reason: :missing},
+               %{env_var: "API_KEY", field: :api_key, reason: :missing},
+               %{env_var: "PORT", field: :port, reason: {:invalid, "not a valid int32: \"not_an_int\""}},
                %{
                  env_var: "MAX_MEMORY_MB",
                  field: :max_memory_mb,
@@ -289,9 +289,9 @@ defmodule Trogon.Proto.EnvTest do
 
       assert Exception.message(error) == """
              failed to load 4 environment variable(s):
-               - PORT invalid (not a valid int32: "not_an_int")
-               - API_KEY missing
                - DATABASE_URL missing
+               - API_KEY missing
+               - PORT invalid (not a valid int32: "not_an_int")
                - MAX_MEMORY_MB invalid (not a valid float: "not_a_float")
              """
     end
@@ -482,7 +482,7 @@ defmodule Trogon.Proto.EnvTest do
       inspected = inspect(config)
 
       assert inspected ==
-               "#Trogon.Proto.TestSupport.AllTypesConfig<port: 5432, host: \"localhost\", api_key: \"***SECRET***\", database_url: \"***SECRET***\", timeout_ms: 30000, max_memory_mb: 512.5, cpu_limit: 0.5, debug_mode: false>"
+               "#Trogon.Proto.TestSupport.AllTypesConfig<database_url: \"***SECRET***\", host: \"localhost\", api_key: \"***SECRET***\", port: 5432, timeout_ms: 30000, max_memory_mb: 512.5, cpu_limit: 0.5, debug_mode: false>"
     end
 
     test "shows plaintext fields in inspect output" do
@@ -497,7 +497,7 @@ defmodule Trogon.Proto.EnvTest do
       inspected = inspect(config)
 
       assert inspected ==
-               "#Trogon.Proto.TestSupport.AllTypesConfig<port: 9000, host: \"api.example.com\", api_key: \"***SECRET***\", database_url: \"***SECRET***\", timeout_ms: 30000, max_memory_mb: 512.5, cpu_limit: 0.5, debug_mode: false>"
+               "#Trogon.Proto.TestSupport.AllTypesConfig<database_url: \"***SECRET***\", host: \"api.example.com\", api_key: \"***SECRET***\", port: 9000, timeout_ms: 30000, max_memory_mb: 512.5, cpu_limit: 0.5, debug_mode: false>"
     end
 
     test "safe for logging without exposing secrets" do
@@ -510,7 +510,7 @@ defmodule Trogon.Proto.EnvTest do
       log_output = "Config: #{inspect(config)}"
 
       assert log_output ==
-               "Config: #Trogon.Proto.TestSupport.AllTypesConfig<port: 5432, host: \"localhost\", api_key: \"***SECRET***\", database_url: \"***SECRET***\", timeout_ms: 30000, max_memory_mb: 512.5, cpu_limit: 0.5, debug_mode: false>"
+               "Config: #Trogon.Proto.TestSupport.AllTypesConfig<database_url: \"***SECRET***\", host: \"localhost\", api_key: \"***SECRET***\", port: 5432, timeout_ms: 30000, max_memory_mb: 512.5, cpu_limit: 0.5, debug_mode: false>"
     end
 
     test "does not crash when config.env is nil" do
