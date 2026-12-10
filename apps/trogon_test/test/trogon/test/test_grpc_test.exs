@@ -55,6 +55,19 @@ defmodule Trogon.Test.TestGRPCTest do
       TestGRPC.assert_receive_reply(%HelloReply{message: "Hi"})
     end
 
+    test "fails the test when it exits if a reply from a stream built in another process was never asserted" do
+      test_pid = self()
+
+      Task.await(
+        Task.async(fn ->
+          GRPC.Server.send_reply(TestGRPC.build_stream(pid: test_pid), %HelloReply{message: "Hi"})
+        end)
+      )
+
+      assert_raise ExUnit.AssertionError, ~r/TestGRPC.*send_reply/s, &Recorder.verify!/0
+      TestGRPC.assert_receive_reply(%HelloReply{message: "Hi"})
+    end
+
     test "fails the test when it exits if a reply was never asserted" do
       stream = TestGRPC.build_stream()
 
@@ -105,6 +118,17 @@ defmodule Trogon.Test.TestGRPCTest do
       TestGRPC.assert_receive_interceptor_call(%HelloRequest{name: name}, %GRPC.Server.Stream{} = recorded, 10)
       assert name == "Ada"
       assert recorded == stream
+    end
+
+    test "fails the test when it exits if a call from a callback built in another process was never asserted" do
+      test_pid = self()
+
+      Task.await(
+        Task.async(fn -> TestGRPC.interceptor_next(pid: test_pid).(%HelloRequest{}, TestGRPC.build_stream()) end)
+      )
+
+      assert_raise ExUnit.AssertionError, ~r/TestGRPC.*interceptor_call/s, &Recorder.verify!/0
+      TestGRPC.assert_receive_interceptor_call(_request, _stream)
     end
 
     test "fails the test when it exits if the call was never asserted" do

@@ -125,8 +125,7 @@ if Code.ensure_loaded?(GRPC.Server.Stream) and Code.ensure_loaded?(MockGRPC) do
     """
     @spec build_stream(stream_opts()) :: stream()
     def build_stream(opts \\ []) do
-      pid = Keyword.get(opts, :pid, self())
-      recorder = recorder(pid)
+      recorder = opts |> Keyword.get(:pid, self()) |> Recorder.new()
 
       %GRPC.Server.Stream{
         grpc_type: Keyword.get(opts, :grpc_type, :unary),
@@ -147,7 +146,7 @@ if Code.ensure_loaded?(GRPC.Server.Stream) and Code.ensure_loaded?(MockGRPC) do
     """
     @spec interceptor_next(interceptor_opts()) :: (term(), stream() -> :ok)
     def interceptor_next(opts \\ []) do
-      recorder = recorder(Keyword.get(opts, :pid, self()))
+      recorder = opts |> Keyword.get(:pid, self()) |> Recorder.new()
 
       fn request, stream ->
         Expectation.record(recorder, __MODULE__, {:interceptor_call, [request, stream]}, :ok)
@@ -280,8 +279,6 @@ if Code.ensure_loaded?(GRPC.Server.Stream) and Code.ensure_loaded?(MockGRPC) do
         )
       end
     end
-
-    defp recorder(pid), do: %{Recorder.new() | owner: pid}
 
     defp unpack_detail(%Google.Protobuf.Any{} = any, unpack) do
       case unpack.(any) do
