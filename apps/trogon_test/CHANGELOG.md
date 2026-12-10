@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/straw-hat-team/beam-monorepo/compare/trogon_test@v0.6.0...trogon_test@v0.7.0) (2026-12-10)
+
+
+### Features
+
+* **trogon_test:** Add gRPC server and client test helpers ([#596](https://github.com/straw-hat-team/beam-monorepo/issues/596)) ([48bd3e1](https://github.com/straw-hat-team/beam-monorepo/commit/48bd3e14b81a440691a013d07f3b951c806a154b))
+
 ## [0.6.0](https://github.com/straw-hat-team/beam-monorepo/compare/trogon_test@v0.5.0...trogon_test@v0.6.0) (2026-11-24)
 
 
