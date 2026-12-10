@@ -117,7 +117,7 @@ if Code.ensure_loaded?(GRPC.Server.Stream) and Code.ensure_loaded?(MockGRPC) do
     Builds a `GRPC.Server.Stream` that records each reply sent through
     `GRPC.Server.send_reply/2` and sends nothing over the wire.
     """
-    @spec build_stream(stream_opts()) :: GRPC.Server.Stream.t()
+    @spec build_stream(stream_opts()) :: %GRPC.Server.Stream{}
     def build_stream(opts \\ []) do
       pid = Keyword.get(opts, :pid, self())
       recorder = recorder(pid)
@@ -139,7 +139,7 @@ if Code.ensure_loaded?(GRPC.Server.Stream) and Code.ensure_loaded?(MockGRPC) do
     Returns the `next` callback of a gRPC interceptor, recording the request and
     the stream it was given and returning `:ok`.
     """
-    @spec interceptor_next(interceptor_opts()) :: (term(), GRPC.Server.Stream.t() -> :ok)
+    @spec interceptor_next(interceptor_opts()) :: (term(), %GRPC.Server.Stream{} -> :ok)
     def interceptor_next(opts \\ []) do
       recorder = recorder(Keyword.get(opts, :pid, self()))
 
@@ -152,7 +152,7 @@ if Code.ensure_loaded?(GRPC.Server.Stream) and Code.ensure_loaded?(MockGRPC) do
     Calls `handler.handle_message/2`, returning its result, or `{:error, error}`
     when it raises a `GRPC.RPCError`.
     """
-    @spec handle_message(module(), struct(), GRPC.Server.Stream.t()) :: term() | {:error, GRPC.RPCError.t()}
+    @spec handle_message(module(), struct(), %GRPC.Server.Stream{}) :: term() | {:error, %GRPC.RPCError{}}
     def handle_message(handler, request, %GRPC.Server.Stream{} = stream)
         when is_atom(handler) and is_struct(request) do
       handler.handle_message(request, stream)
@@ -169,7 +169,7 @@ if Code.ensure_loaded?(GRPC.Server.Stream) and Code.ensure_loaded?(MockGRPC) do
 
         TestGRPC.assert_error(error, expected, unpack: &MyApp.TypeProvider.unpack/1)
     """
-    @spec assert_error(GRPC.RPCError.t(), GRPC.RPCError.t(), assert_error_opts()) :: :ok
+    @spec assert_error(%GRPC.RPCError{}, %GRPC.RPCError{}, assert_error_opts()) :: :ok
     def assert_error(%GRPC.RPCError{} = error, %GRPC.RPCError{} = expected, opts \\ []) do
       unpack = Keyword.get(opts, :unpack, &{:ok, &1})
 
