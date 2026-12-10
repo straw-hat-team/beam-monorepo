@@ -79,7 +79,7 @@ defmodule Trogon.Test.TestEnum do
     recorder = Recorder.new()
     value = Expectation.returns!(opts)
 
-    Mox.expect(MockEnum, :random, Expectation.times(opts), fn enumerable ->
+    Mox.expect(MockEnum, :random, Expectation.times!(opts), fn enumerable ->
       case find(enumerable, value) do
         :found ->
           Expectation.record(recorder, __MODULE__, {:random, [enumerable]}, value)

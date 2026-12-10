@@ -195,7 +195,7 @@ defmodule Trogon.Test.TestApplication do
     recorder = Recorder.new()
     value = Expectation.returns!(opts)
 
-    Mox.expect(MockApplication, :get_env, Expectation.times(opts), fn app, key, default when is_atom(app) ->
+    Mox.expect(MockApplication, :get_env, Expectation.times!(opts), fn app, key, default when is_atom(app) ->
       Expectation.record(recorder, __MODULE__, {:get_env, [app, key, default]}, value)
     end)
   end
@@ -209,7 +209,7 @@ defmodule Trogon.Test.TestApplication do
     recorder = Recorder.new()
     result = Expectation.returns!(opts, &fetch_env_result?/1, "{:ok, value} or :error")
 
-    Mox.expect(MockApplication, :fetch_env, Expectation.times(opts), fn app, key when is_atom(app) ->
+    Mox.expect(MockApplication, :fetch_env, Expectation.times!(opts), fn app, key when is_atom(app) ->
       Expectation.record(recorder, __MODULE__, {:fetch_env, [app, key]}, result)
     end)
   end
@@ -222,7 +222,7 @@ defmodule Trogon.Test.TestApplication do
     recorder = Recorder.new()
     value = Expectation.returns!(opts)
 
-    Mox.expect(MockApplication, :fetch_env!, Expectation.times(opts), fn app, key when is_atom(app) ->
+    Mox.expect(MockApplication, :fetch_env!, Expectation.times!(opts), fn app, key when is_atom(app) ->
       Expectation.record(recorder, __MODULE__, {:fetch_env!, [app, key]}, value)
     end)
   end
@@ -235,7 +235,7 @@ defmodule Trogon.Test.TestApplication do
     recorder = Recorder.new()
     env = Expectation.returns!(opts, &Keyword.keyword?/1, "a keyword list")
 
-    Mox.expect(MockApplication, :get_all_env, Expectation.times(opts), fn app when is_atom(app) ->
+    Mox.expect(MockApplication, :get_all_env, Expectation.times!(opts), fn app when is_atom(app) ->
       Expectation.record(recorder, __MODULE__, {:get_all_env, [app]}, env)
     end)
   end

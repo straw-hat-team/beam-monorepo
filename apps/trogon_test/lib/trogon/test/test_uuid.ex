@@ -149,7 +149,7 @@ if Code.ensure_loaded?(Uniq.UUID) do
       uuid = Expectation.returns!(opts, &uuid_version?(&1, version), "a version #{version} UUID")
       {:ok, %{format: uuid_format}} = Uniq.UUID.info(uuid)
 
-      Mox.expect(MockUUID, function, Expectation.times(opts), fn format when format in @formats ->
+      Mox.expect(MockUUID, function, Expectation.times!(opts), fn format when format in @formats ->
         if format != uuid_format do
           raise ArgumentError,
                 "expected :returns to be in the #{inspect(format)} format #{function}/1 was given, got: #{inspect(uuid)}"

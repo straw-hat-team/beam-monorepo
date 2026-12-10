@@ -85,6 +85,18 @@ defmodule Trogon.Test.Recorder do
   def new, do: %__MODULE__{owner: self(), tracker: Process.get(@tracker)}
 
   @doc """
+  Builds a recorder owned by `owner`, a process on the local node.
+
+  Use it when the expectation is set up outside the test process, such as in a
+  `Task`, but the calls must reach the test. The recorder takes the tracking
+  `Trogon.Test.verify_mailbox_on_exit!/1` started in `owner`, so a call the
+  test never asserts still fails it.
+  """
+  @spec new(pid()) :: t()
+  def new(owner) when owner == self(), do: new()
+  def new(owner) when is_pid(owner), do: %__MODULE__{owner: owner, tracker: tracker_of(owner)}
+
+  @doc """
   Records a call, sending `message` to the owner and tracking it as unasserted.
 
   Call it from inside the mock function, from any process. The `message` is
@@ -136,6 +148,13 @@ defmodule Trogon.Test.Recorder do
   @doc false
   @spec stop_tracking(pid()) :: :ok
   def stop_tracking(tracker), do: Agent.stop(tracker)
+
+  defp tracker_of(owner) do
+    case Process.info(owner, :dictionary) do
+      {:dictionary, dictionary} -> dictionary |> List.keyfind(@tracker, 0, {@tracker, nil}) |> elem(1)
+      nil -> nil
+    end
+  end
 
   defp track(nil, _fun), do: :ok
   defp track(tracker, fun), do: Agent.update(tracker, fun)

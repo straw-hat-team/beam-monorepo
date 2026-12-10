@@ -88,7 +88,7 @@ defmodule Trogon.Test.TestProcess do
       Expectation.record(recorder, __MODULE__, {:send_after, [dest, msg, time, timer_opts]}, timer.())
     end
 
-    Mox.expect(MockProcess, :send_after, Expectation.times(opts), expectation)
+    Mox.expect(MockProcess, :send_after, Expectation.times!(opts), expectation)
   end
 
   @doc """
@@ -98,7 +98,7 @@ defmodule Trogon.Test.TestProcess do
   def expect_sleep(opts \\ []) do
     recorder = Recorder.new()
 
-    Mox.expect(MockProcess, :sleep, Expectation.times(opts), fn timeout when is_timeout(timeout) ->
+    Mox.expect(MockProcess, :sleep, Expectation.times!(opts), fn timeout when is_timeout(timeout) ->
       Expectation.record(recorder, __MODULE__, {:sleep, [timeout]}, :ok)
     end)
   end

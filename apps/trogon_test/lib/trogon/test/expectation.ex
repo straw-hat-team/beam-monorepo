@@ -3,8 +3,13 @@ defmodule Trogon.Test.Expectation do
 
   alias Trogon.Test.Recorder
 
-  @spec times(keyword()) :: non_neg_integer()
-  def times(opts), do: Keyword.get(opts, :times, 1)
+  @spec times!(keyword()) :: non_neg_integer()
+  def times!(opts) do
+    case Keyword.get(opts, :times, 1) do
+      times when is_integer(times) and times >= 0 -> times
+      other -> raise ArgumentError, "expected :times to be a non-negative integer, got: #{inspect(other)}"
+    end
+  end
 
   @spec returns!(keyword()) :: term()
   def returns!(opts), do: Keyword.fetch!(opts, :returns)

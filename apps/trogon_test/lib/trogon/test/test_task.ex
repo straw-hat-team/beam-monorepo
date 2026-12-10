@@ -99,7 +99,7 @@ defmodule Trogon.Test.TestTask do
   """
   @spec expect_async(expect_opts()) :: module()
   def expect_async(opts \\ []) do
-    Mox.expect(MockTask, :async, Expectation.times(opts), fn fun when is_function(fun, 0) -> Task.async(fun) end)
+    Mox.expect(MockTask, :async, Expectation.times!(opts), fn fun when is_function(fun, 0) -> Task.async(fun) end)
   end
 
   @doc """
@@ -109,7 +109,7 @@ defmodule Trogon.Test.TestTask do
   def expect_await(opts \\ []) do
     recorder = Recorder.new()
 
-    Mox.expect(MockTask, :await, Expectation.times(opts), fn %Task{} = task, timeout when is_timeout(timeout) ->
+    Mox.expect(MockTask, :await, Expectation.times!(opts), fn %Task{} = task, timeout when is_timeout(timeout) ->
       Expectation.record(recorder, __MODULE__, {:await, [timeout]}, Task.await(task, timeout))
     end)
   end
@@ -128,7 +128,7 @@ defmodule Trogon.Test.TestTask do
   def expect_await_timeout(opts \\ []) do
     recorder = Recorder.new()
 
-    Mox.expect(MockTask, :await, Expectation.times(opts), fn %Task{} = task, timeout when is_timeout(timeout) ->
+    Mox.expect(MockTask, :await, Expectation.times!(opts), fn %Task{} = task, timeout when is_timeout(timeout) ->
       time_out!(recorder, task, timeout)
     end)
   end
@@ -150,7 +150,7 @@ defmodule Trogon.Test.TestTask do
   def expect_async_stream(opts \\ []) do
     recorder = Recorder.new()
 
-    Mox.expect(MockTask, :async_stream, Expectation.times(opts), &record_async_stream(recorder, &1, &2, &3))
+    Mox.expect(MockTask, :async_stream, Expectation.times!(opts), &record_async_stream(recorder, &1, &2, &3))
   end
 
   @doc """

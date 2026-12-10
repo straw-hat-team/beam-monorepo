@@ -75,7 +75,7 @@ defmodule Trogon.Test.TestRand do
     recorder = Recorder.new()
     value = Expectation.returns!(opts, &(is_integer(&1) and &1 >= 1), "a positive integer")
 
-    Mox.expect(MockRand, :uniform, Expectation.times(opts), fn n when is_integer(n) and n >= 1 ->
+    Mox.expect(MockRand, :uniform, Expectation.times!(opts), fn n when is_integer(n) and n >= 1 ->
       if value > n do
         raise ArgumentError, "expected :returns to be at most #{n}, the n uniform/1 was given, got: #{value}"
       end
