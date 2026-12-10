@@ -34,7 +34,7 @@ config :my_app, MyApp,
 
 Each `Trogon.Test.Test*` module documents the facade lines and config for its mock, and what its expected calls do.
 
-The `Uniq.UUID` mock and the `:telemetry` assertions are compiled only when your project depends on `:uniq` and `:telemetry`, so `trogon_test` adds neither to your dependencies.
+The `Uniq.UUID` mock and the `:telemetry` assertions are compiled only when your project depends on `:uniq` and `:telemetry`, so `trogon_test` adds neither to your dependencies. The same goes for `Trogon.Test.TestGRPC`, the gRPC helpers: a fake `GRPC.Server.Stream` that records replies, an interceptor callback, and expectations for client stub calls. It is compiled only when your project depends on `:grpc_server` and `:mock_grpc`.
 
 ## Expect a call in a test
 

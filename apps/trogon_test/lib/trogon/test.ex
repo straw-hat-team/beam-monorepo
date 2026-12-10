@@ -39,7 +39,8 @@ defmodule Trogon.Test do
   `verify_mailbox_on_exit!/1`, and stubs each
   mock to call the real module until the test expects a call. `Trogon.Test.TestUUID`
   and `Trogon.Test.TestTelemetry` are included when the project depends on
-  `:uniq` and `:telemetry`.
+  `:uniq` and `:telemetry`, and `Trogon.Test.TestGRPC` when it depends on
+  `:grpc_server` and `:mock_grpc`.
 
   Every expected call a mock records lands in the test's mailbox under the
   `Trogon.Test` tag, whichever mock recorded it. Each `assert_received_*` macro
@@ -196,7 +197,7 @@ defmodule Trogon.Test do
   end
 
   defp helpers do
-    stubbed() ++ telemetry_helpers()
+    stubbed() ++ telemetry_helpers() ++ grpc_helpers()
   end
 
   if Code.ensure_loaded?(Uniq.UUID) do
@@ -205,6 +206,12 @@ defmodule Trogon.Test do
   else
     defp uniq_mocks, do: []
     defp uniq_stubbed, do: []
+  end
+
+  if Code.ensure_loaded?(GRPC.Server.Stream) and Code.ensure_loaded?(MockGRPC) do
+    defp grpc_helpers, do: [Trogon.Test.TestGRPC]
+  else
+    defp grpc_helpers, do: []
   end
 
   if Code.ensure_loaded?(:telemetry) do

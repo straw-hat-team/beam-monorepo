@@ -45,6 +45,9 @@ defmodule Trogon.Test.MixProject do
     [
       {:mox, "~> 1.2"},
       {:nimble_options, "~> 1.0"},
+      {:grpc, "~> 1.0", optional: true},
+      {:grpc_server, "~> 1.0", optional: true},
+      {:mock_grpc, "~> 1.0", optional: true},
       {:telemetry, "~> 1.0", optional: true},
       {:uniq, "~> 0.6", optional: true},
 
