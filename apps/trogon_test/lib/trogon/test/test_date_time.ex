@@ -75,7 +75,7 @@ defmodule Trogon.Test.TestDateTime do
     recorder = Recorder.new()
     datetime = Expectation.returns!(opts, &utc_date_time?/1, "a DateTime in Etc/UTC with microsecond precision")
 
-    Mox.expect(MockDateTime, :utc_now, Expectation.times(opts), fn ->
+    Mox.expect(MockDateTime, :utc_now, Expectation.times!(opts), fn ->
       Expectation.record(recorder, __MODULE__, {:utc_now, []}, datetime)
     end)
   end

@@ -197,7 +197,7 @@ if Code.ensure_loaded?(GRPC.Server.Stream) and Code.ensure_loaded?(MockGRPC) do
       recorder = Recorder.new()
       {stub_module, function} = operation!(opts)
       returns = Expectation.returns!(opts)
-      times = times!(opts)
+      times = Expectation.times!(opts)
       stub_fun = Function.capture(stub_module, function, 2)
 
       for _ <- 1..times//1 do
@@ -299,13 +299,6 @@ if Code.ensure_loaded?(GRPC.Server.Stream) and Code.ensure_loaded?(MockGRPC) do
 
         other ->
           raise ArgumentError, "expected :operation to be {Module, :function}, got: #{inspect(other)}"
-      end
-    end
-
-    defp times!(opts) do
-      case Expectation.times(opts) do
-        times when is_integer(times) and times >= 0 -> times
-        other -> raise ArgumentError, "expected :times to be a non-negative integer, got: #{inspect(other)}"
       end
     end
   end
