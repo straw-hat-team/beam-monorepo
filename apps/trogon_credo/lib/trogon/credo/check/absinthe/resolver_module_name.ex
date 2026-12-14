@@ -50,10 +50,15 @@ defmodule Trogon.Credo.Check.Absinthe.ResolverModuleName do
       `root_object_suffixes` when the project sets any, or in an object that a root context imports with
       `import_fields`, directly or through other flattened objects. Such an
       object is flattened into a root, so its fields lose the parent and take no
-      `Of` suffix. An `import_fields` written inside a regular object does not
+      `Of` suffix. The `only:` and `except:` options of `import_fields` are
+      honored per field, at each hop, so a field the import filters out keeps its
+      parent. An `import_fields` written inside a regular object does not
       flatten what it imports, since that object is still a normal type with its
       own parent elsewhere. Since `import_fields` may be written in another file
-      than the object, this check reads every analyzed file at once.
+      than the object, this check reads every analyzed file at once. Imports are
+      scoped per schema, a module that `use Absinthe.Schema` plus the modules it
+      reaches through `import_types`, and an object in a module no schema reaches
+      falls back to every import of the analyzed files.
 
       A field is declared with `field`, with any macro listed in `field_macros`,
       or with `connection field` from Absinthe.Relay. A module written through an
@@ -129,15 +134,15 @@ defmodule Trogon.Credo.Check.Absinthe.ResolverModuleName do
     }
 
     analyses = Enum.map(source_files, &AbsintheResolvers.analyze(&1, macros))
-    flattened = analyses |> Enum.flat_map(& &1.imports) |> AbsintheResolvers.flattened(suffixes)
+    exposures = AbsintheResolvers.exposures(analyses, suffixes)
 
     violations =
       for analysis <- analyses,
           {_id, entries} <- group_fields(analysis.fields),
-          violation <- field_issues(entries, flattened, suffixes, context),
+          violation <- field_issues(entries, exposures, suffixes, context),
           do: violation
 
-    fields = Enum.flat_map(analyses, & &1.fields)
+    fields = Enum.flat_map(analyses, & &1.decls)
     {issues, stale} = AbsintheResolvers.apply_allowed(violations, fields, context.allowed)
 
     append_issues_and_timings(issues ++ Enum.map(stale, &stale_issue(&1, context)), exec)
@@ -151,10 +156,10 @@ defmodule Trogon.Credo.Check.Absinthe.ResolverModuleName do
     |> Enum.sort_by(fn {_id, [first | _]} -> {first.meta[:line], first.meta[:column]} end)
   end
 
-  defp field_issues([%{parent: nil} | _], _flattened, _suffixes, _context), do: []
+  defp field_issues([%{parent: nil} | _], _exposures, _suffixes, _context), do: []
 
-  defp field_issues([%{parent: parent} = first | _] = entries, flattened, suffixes, context) do
-    root? = AbsintheResolvers.root?(parent, flattened, suffixes)
+  defp field_issues([%{parent: parent} = first | _] = entries, exposures, suffixes, context) do
+    root? = AbsintheResolvers.root_field?(first, exposures, suffixes)
     expected = expected(first.field, parent, root?)
     resolve = Enum.find(entries, &match?(%{kind: :resolve, resolver: {:remote, _, _, _}}, &1))
 

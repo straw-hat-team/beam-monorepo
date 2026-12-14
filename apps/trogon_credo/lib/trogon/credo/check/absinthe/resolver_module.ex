@@ -117,17 +117,16 @@ defmodule Trogon.Credo.Check.Absinthe.ResolverModule do
       operations: params |> Params.get(:operation_namespaces, __MODULE__) |> List.wrap() |> Enum.map(&name/1)
     }
 
-    entries =
-      source_files
-      |> Enum.sort_by(& &1.filename)
-      |> Enum.flat_map(&AbsintheResolvers.analyze(&1, macros).fields)
+    analyses = source_files |> Enum.sort_by(& &1.filename) |> Enum.map(&AbsintheResolvers.analyze(&1, macros))
+    entries = Enum.flat_map(analyses, & &1.fields)
+    decls = Enum.flat_map(analyses, & &1.decls)
 
     violations =
       Enum.flat_map(entries, &inline_issues(&1, context)) ++
         duplicate_issues(entries, context) ++
         Enum.flat_map(entries, &structure_issues(&1, context))
 
-    {issues, stale} = AbsintheResolvers.apply_allowed(violations, entries, context.allowed)
+    {issues, stale} = AbsintheResolvers.apply_allowed(violations, decls, context.allowed)
 
     append_issues_and_timings(issues ++ Enum.map(stale, &stale_issue(&1, context)), exec)
 

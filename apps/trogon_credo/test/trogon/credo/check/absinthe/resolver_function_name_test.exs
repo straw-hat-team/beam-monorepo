@@ -273,4 +273,53 @@ defmodule Trogon.Credo.Check.Absinthe.ResolverFunctionNameTest do
       end
     end
   end
+
+  describe "stale allowed_fields without a recognized handler" do
+    test "reports an allowed field that exists with a dataloader handler" do
+      """
+      defmodule MyApp.Schema do
+        object :deposit_account do
+          field :balance, :string, resolve: dataloader(Ledger)
+          field :owner, :user
+        end
+      end
+      """
+      |> to_source_file()
+      |> run_check(ResolverFunctionName,
+        allowed_fields: [{"deposit_account.balance", "Baseline."}, {"deposit_account.owner", "Baseline."}]
+      )
+      |> assert_issues(fn issues -> assert length(issues) == 2 end)
+    end
+  end
+
+  describe "alias targets and field block aliases" do
+    test "resolves an alias written through another alias" do
+      """
+      defmodule MyApp.Schema do
+        alias MyApp.Banking.Resolver, as: R
+        alias R.Query, as: Q
+
+        query do
+          field :deposit_account, :deposit_account, resolve: &Q.DepositAccount.fetch/3
+        end
+      end
+      """
+      |> to_source_file()
+      |> run_check(ResolverFunctionName)
+      |> assert_issue(fn issue -> assert issue.trigger =~ "MyApp.Banking.Resolver.Query.DepositAccount" end)
+    end
+
+    test "reads a root block with attributes" do
+      """
+      defmodule MyApp.Schema do
+        query name: "RootQuery" do
+          field :deposit_account, :deposit_account, resolve: &Query.DepositAccount.fetch/3
+        end
+      end
+      """
+      |> to_source_file()
+      |> run_check(ResolverFunctionName)
+      |> assert_issue()
+    end
+  end
 end

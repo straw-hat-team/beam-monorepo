@@ -90,9 +90,9 @@ defmodule Trogon.Credo.Check.Absinthe.ResolverFunctionName do
     hint = Params.get(params, :hint, __MODULE__)
     allowed = params |> Params.get(:allowed_fields, __MODULE__) |> AbsintheResolvers.allowed_fields!()
 
-    %{fields: fields} = AbsintheResolvers.analyze(source_file, macros)
+    %{fields: fields, decls: decls} = AbsintheResolvers.analyze(source_file, macros)
     violations = Enum.flat_map(fields, fn entry -> for issue <- issue(entry, issue_meta, hint), do: {entry, issue} end)
-    {issues, stale} = AbsintheResolvers.apply_allowed(violations, fields, allowed)
+    {issues, stale} = AbsintheResolvers.apply_allowed(violations, decls, allowed)
 
     issues ++ Enum.map(stale, &stale_issue(&1, issue_meta))
   end

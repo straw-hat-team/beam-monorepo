@@ -372,4 +372,84 @@ defmodule Trogon.Credo.Check.Absinthe.ResolverModuleTest do
       end
     end
   end
+
+  describe "capture forms" do
+    test "reports a capture of the schema module like a local capture" do
+      """
+      defmodule MyApp.Schema do
+        query do
+          field :deposit_account, :deposit_account, resolve: &__MODULE__.deposit_account/3
+          field :transfer, :transfer do
+            resolve &__MODULE__.transfer/3
+          end
+        end
+
+        subscription do
+          field :transfer_posted, :transfer do
+            config &__MODULE__.config/2
+            resolve &Subscription.TransferPosted.resolve/3
+          end
+        end
+      end
+      """
+      |> to_source_file()
+      |> run_check(ResolverModule)
+      |> assert_issues(fn issues -> assert length(issues) == 3 end)
+    end
+
+    test "reports a capture operator anonymous function and not a factory call" do
+      """
+      defmodule MyApp.Schema do
+        query do
+          field :deposit_account, :deposit_account, resolve: &{:ok, {&1, &2, &3}}
+          field :transfer, :transfer, resolve: dataloader(Ledger)
+          field :loan, :loan, resolve: some_factory(:loan)
+        end
+      end
+      """
+      |> to_source_file()
+      |> run_check(ResolverModule)
+      |> assert_issue(fn issue ->
+        assert issue.line_no == 3
+        assert issue.message =~ "anonymous function"
+      end)
+    end
+  end
+
+  describe "stale allowed_fields without a recognized handler" do
+    test "reports an allowed field that exists with a dataloader handler" do
+      """
+      defmodule MyApp.Schema do
+        query do
+          field :deposit_account, :deposit_account, resolve: dataloader(Ledger)
+          field :transfer, :transfer
+        end
+      end
+      """
+      |> to_source_file()
+      |> run_check(ResolverModule,
+        allowed_fields: [{"query.deposit_account", "Baseline."}, {"query.transfer", "Baseline."}]
+      )
+      |> assert_issues(fn issues -> assert length(issues) == 2 end)
+    end
+  end
+
+  describe "root blocks with attributes and node objects" do
+    test "reads the fields of a root block with attributes and of a node object" do
+      """
+      defmodule MyApp.Schema do
+        query name: "RootQuery" do
+          field :deposit_account, :deposit_account, resolve: fn _, _, _ -> {:ok, nil} end
+        end
+
+        node object :loan do
+          field :balance, :string, resolve: &__MODULE__.balance/3
+        end
+      end
+      """
+      |> to_source_file()
+      |> run_check(ResolverModule)
+      |> assert_issues(fn issues -> assert length(issues) == 2 end)
+    end
+  end
 end

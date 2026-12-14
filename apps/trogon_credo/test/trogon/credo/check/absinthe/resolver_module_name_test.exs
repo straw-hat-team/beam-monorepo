@@ -570,4 +570,263 @@ defmodule Trogon.Credo.Check.Absinthe.ResolverModuleNameTest do
       end
     end
   end
+
+  describe "alias targets" do
+    test "resolves an alias written through another alias" do
+      """
+      defmodule MyApp.Schema do
+        alias MyApp.Banking.Resolver, as: R
+        alias R.Query, as: Q
+
+        subscription do
+          field :transfer_posted, :transfer do
+            config &MyApp.Banking.Resolver.Query.TransferPosted.config/2
+            resolve &Q.TransferPosted.resolve/3
+          end
+        end
+      end
+      """
+      |> to_source_file()
+      |> run_check(ResolverModuleName)
+      |> refute_issues()
+    end
+
+    test "resolves a plain alias through another alias" do
+      """
+      defmodule MyApp.Schema do
+        alias MyApp.Banking.Resolver, as: R
+        alias R.Query
+
+        subscription do
+          field :transfer_posted, :transfer do
+            config &MyApp.Banking.Resolver.Query.TransferPosted.config/2
+            resolve &Query.TransferPosted.resolve/3
+          end
+        end
+      end
+      """
+      |> to_source_file()
+      |> run_check(ResolverModuleName)
+      |> refute_issues()
+    end
+  end
+
+  describe "import_fields filters" do
+    defp object_file do
+      to_source_file(
+        """
+        defmodule MyApp.Schema.DepositAccount do
+          object :deposit_account do
+            field :id, :id, resolve: &Query.Id.resolve/3
+            field :balance, :string, resolve: &Query.Balance.resolve/3
+          end
+        end
+        """,
+        "lib/deposit_account.ex"
+      )
+    end
+
+    defp schema_file(import) do
+      to_source_file(
+        """
+        defmodule MyApp.Schema do
+          query do
+            #{import}
+          end
+        end
+        """,
+        "lib/schema.ex"
+      )
+    end
+
+    test "flattens only the fields that only: lets through" do
+      [object_file(), schema_file("import_fields :deposit_account, only: [:id]")]
+      |> run_check(ResolverModuleName)
+      |> assert_issue(fn issue ->
+        assert issue.message =~ "expected `BalanceOfDepositAccount`, found `Balance`"
+      end)
+    end
+
+    test "flattens every field that except: leaves in" do
+      [object_file(), schema_file("import_fields :deposit_account, except: [:balance]")]
+      |> run_check(ResolverModuleName)
+      |> assert_issue(fn issue ->
+        assert issue.message =~ "expected `BalanceOfDepositAccount`, found `Balance`"
+      end)
+    end
+
+    test "applies the filters at each hop of a chain" do
+      loan =
+        to_source_file(
+          """
+          defmodule MyApp.Schema.Loan do
+            object :loan do
+              import_fields :deposit_account, only: [:id]
+            end
+          end
+          """,
+          "lib/loan.ex"
+        )
+
+      [object_file(), loan, schema_file("import_fields :loan")]
+      |> run_check(ResolverModuleName)
+      |> assert_issue(fn issue ->
+        assert issue.message =~ "expected `BalanceOfDepositAccount`"
+      end)
+    end
+  end
+
+  describe "root blocks and objects" do
+    test "reads a root block that has attributes" do
+      """
+      defmodule MyApp.Schema do
+        query name: "RootQuery" do
+          field :deposit_account, :deposit_account, resolve: &Query.Balance.resolve/3
+        end
+
+        mutation name: "RootMutation" do
+          field :initiate_transfer, :transfer, resolve: &Mutation.InitiateTransfer.resolve/3
+        end
+      end
+      """
+      |> to_source_file()
+      |> run_check(ResolverModuleName)
+      |> assert_issue(fn issue -> assert issue.message =~ "a root field" end)
+    end
+
+    test "reads the fields of a Relay node object" do
+      """
+      defmodule MyApp.Schema do
+        node object :deposit_account do
+          field :balance, :string, resolve: &Query.BalanceOfDepositAccount.resolve/3
+        end
+      end
+      """
+      |> to_source_file()
+      |> run_check(ResolverModuleName)
+      |> refute_issues()
+    end
+  end
+
+  describe "aliases in a field block" do
+    test "applies an alias to the resolve after it and not outside the field" do
+      """
+      defmodule MyApp.Schema do
+        query do
+          field :deposit_account, :deposit_account do
+            alias MyApp.Banking.Query
+            resolve &Query.DepositAccount.resolve/3
+          end
+
+          field :transfer, :transfer do
+            resolve &Query.Transfer.resolve/3
+          end
+        end
+      end
+      """
+      |> to_source_file()
+      |> run_check(ResolverModuleName)
+      |> refute_issues()
+    end
+
+    test "does not leak a field block alias to the next field" do
+      """
+      defmodule MyApp.Schema do
+        query do
+          field :deposit_account, :deposit_account do
+            alias MyApp.Banking.Query
+            resolve &Query.DepositAccount.resolve/3
+          end
+
+          field :transfer, :transfer do
+            resolve &Query.Balance.resolve/3
+          end
+        end
+      end
+      """
+      |> to_source_file()
+      |> run_check(ResolverModuleName)
+      |> assert_issue(fn issue -> assert issue.trigger == "Query.Balance" end)
+    end
+  end
+
+  describe "stale allowed_fields without a recognized handler" do
+    test "reports an allowed field that exists with a dataloader handler" do
+      """
+      defmodule MyApp.Schema do
+        object :deposit_account do
+          field :balance, :string, resolve: dataloader(Ledger)
+          field :owner, :user
+        end
+      end
+      """
+      |> to_source_file()
+      |> run_check(ResolverModuleName,
+        allowed_fields: [{"deposit_account.balance", "Baseline."}, {"deposit_account.owner", "Baseline."}]
+      )
+      |> assert_issues(fn issues ->
+        assert length(issues) == 2
+        assert Enum.all?(issues, &(&1.message =~ "no longer violates"))
+      end)
+    end
+  end
+
+  describe "per-schema root imports" do
+    defp type_module do
+      to_source_file(
+        """
+        defmodule MyApp.Schema.Types.Banking do
+          use Absinthe.Schema.Notation
+
+          object :deposit_account do
+            field :balance, :string, resolve: &Query.Balance.resolve/3
+          end
+        end
+        """,
+        "lib/types/banking.ex"
+      )
+    end
+
+    defp schema(name, body) do
+      to_source_file(
+        """
+        defmodule MyApp.#{name} do
+          use Absinthe.Schema
+          #{body}
+        end
+        """,
+        "lib/#{String.downcase(name)}.ex"
+      )
+    end
+
+    test "flattens an object only in the schema that imports it into a root" do
+      retail =
+        schema("Retail", "import_types MyApp.Schema.Types.Banking\nquery do\nimport_fields :deposit_account\nend")
+
+      branch = schema("Branch", "import_types MyApp.Schema.Types.Banking")
+
+      assert [type_module(), retail] |> run_check(ResolverModuleName) |> refute_issues()
+
+      [type_module(), branch, retail]
+      |> run_check(ResolverModuleName)
+      |> refute_issues()
+    end
+
+    test "does not flatten an object into a schema that reaches it without importing it into a root" do
+      retail = schema("Retail", "import_types MyApp.Schema.Types.Banking")
+      branch = schema("Branch", "query do\nimport_fields :deposit_account\nend")
+
+      [type_module(), retail, branch]
+      |> run_check(ResolverModuleName)
+      |> assert_issue(fn issue -> assert issue.message =~ "expected `BalanceOfDepositAccount`" end)
+    end
+
+    test "falls back to every import for a module no schema reaches" do
+      branch = schema("Branch", "query do\nimport_fields :deposit_account\nend")
+
+      [type_module(), branch]
+      |> run_check(ResolverModuleName)
+      |> refute_issues()
+    end
+  end
 end
