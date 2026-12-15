@@ -694,6 +694,27 @@ defmodule Trogon.Credo.Check.Absinthe.ResolverModuleNameTest do
       |> assert_issue(fn issue -> assert issue.message =~ "a root field" end)
     end
 
+    test "requires the Of suffix on a field of a Relay node object" do
+      """
+      defmodule MyApp.Schema do
+        node object :deposit_account do
+          field :balance, :string, resolve: &Query.Balance.resolve/3
+        end
+
+        node object :loan, id_fetcher: &Loans.fetch/2 do
+          field :balance, :string, resolve: &Query.Balance.resolve/3
+        end
+      end
+      """
+      |> to_source_file()
+      |> run_check(ResolverModuleName)
+      |> assert_issues(fn issues ->
+        assert [deposit_account, loan] = Enum.sort_by(issues, & &1.line_no)
+        assert deposit_account.message =~ "expected `BalanceOfDepositAccount`"
+        assert loan.message =~ "expected `BalanceOfLoan`"
+      end)
+    end
+
     test "reads the fields of a Relay node object" do
       """
       defmodule MyApp.Schema do
@@ -714,8 +735,8 @@ defmodule Trogon.Credo.Check.Absinthe.ResolverModuleNameTest do
       defmodule MyApp.Schema do
         query do
           field :deposit_account, :deposit_account do
-            alias MyApp.Banking.Query
-            resolve &Query.DepositAccount.resolve/3
+            alias MyApp.Banking.Query.DepositAccount, as: Account
+            resolve &Account.resolve/3
           end
 
           field :transfer, :transfer do
@@ -867,6 +888,149 @@ defmodule Trogon.Credo.Check.Absinthe.ResolverModuleNameTest do
       |> to_source_file()
       |> run_check(ResolverModuleName)
       |> refute_issues()
+    end
+  end
+
+  describe "schema detection" do
+    defp banking_types do
+      to_source_file(
+        """
+        defmodule MyApp.Schema.Types.Banking do
+          use Absinthe.Schema.Notation
+
+          object :deposit_account do
+            field :balance, :string, resolve: &Query.Balance.resolve/3
+          end
+        end
+        """,
+        "lib/types/banking.ex"
+      )
+    end
+
+    defp module_file(name, body) do
+      to_source_file("defmodule MyApp.#{name} do\n#{body}\nend\n", "lib/#{String.downcase(name)}.ex")
+    end
+
+    defp assert_balance_of_deposit_account(files) do
+      files
+      |> run_check(ResolverModuleName)
+      |> assert_issue(fn issue -> assert issue.message =~ "expected `BalanceOfDepositAccount`" end)
+    end
+
+    test "reads a use written through an alias of Absinthe.Schema" do
+      retail =
+        module_file("Retail", """
+        alias Absinthe.Schema, as: Schema
+        use Schema
+        import_types MyApp.Schema.Types.Banking
+        """)
+
+      branch =
+        module_file("Branch", """
+        use Absinthe.Schema
+        query do
+          import_fields :deposit_account
+        end
+        """)
+
+      assert_balance_of_deposit_account([banking_types(), retail, branch])
+    end
+
+    test "follows every module of a grouped import_types" do
+      retail =
+        module_file("Retail", """
+        use Absinthe.Schema
+        import_types MyApp.Schema.Types.{Banking, Cards}
+        """)
+
+      branch =
+        module_file("Branch", """
+        use Absinthe.Schema
+        query do
+          import_fields :deposit_account
+        end
+        """)
+
+      assert_balance_of_deposit_account([banking_types(), retail, branch])
+    end
+
+    test "does not reach an object that an only: filter of import_types leaves out" do
+      retail =
+        module_file("Retail", """
+        use Absinthe.Schema
+        import_types MyApp.Schema.Types.Banking, only: [:loan]
+        query do
+          import_fields :deposit_account
+        end
+        """)
+
+      branch =
+        module_file("Branch", """
+        use Absinthe.Schema
+        import_types MyApp.Schema.Types.Banking
+        """)
+
+      assert_balance_of_deposit_account([banking_types(), retail, branch])
+    end
+
+    test "does not reach an object that an except: filter of import_types removes" do
+      retail =
+        module_file("Retail", """
+        use Absinthe.Schema
+        import_types MyApp.Schema.Types.Banking, except: [:deposit_account]
+        query do
+          import_fields :deposit_account
+        end
+        """)
+
+      branch =
+        module_file("Branch", """
+        use Absinthe.Schema
+        import_types MyApp.Schema.Types.Banking
+        """)
+
+      assert_balance_of_deposit_account([banking_types(), retail, branch])
+    end
+  end
+
+  describe "partial runs and hints" do
+    defp partial_exec do
+      exec = Credo.Execution.build()
+      %{exec | cli_options: %Credo.CLI.Options{path: File.cwd!(), switches: %{files_included: ["lib/retail.ex"]}}}
+    end
+
+    @stale_source """
+    defmodule MyApp.Schema do
+      query do
+        field :deposit_account, :deposit_account, resolve: &Query.DepositAccount.resolve/3
+      end
+    end
+    """
+
+    test "keeps suppressing violations but reports no stale allowance when files were given" do
+      exec = partial_exec()
+      allowed = [{"query.deposit_account", "Baseline."}, {"query.loan", "Baseline."}]
+
+      ResolverModuleName.run_on_all_source_files(exec, [to_source_file(@stale_source)], allowed_fields: allowed)
+
+      assert Credo.Execution.get_issues(exec) == []
+    end
+
+    test "reports a stale allowance on a complete run" do
+      exec = Credo.Execution.build()
+      allowed = [{"query.deposit_account", "Baseline."}]
+
+      ResolverModuleName.run_on_all_source_files(exec, [to_source_file(@stale_source)], allowed_fields: allowed)
+
+      assert [issue] = Credo.Execution.get_issues(exec)
+      assert issue.message =~ "no longer violates"
+    end
+
+    test "appends the hint to a stale allowance" do
+      @stale_source
+      |> to_source_file()
+      |> run_check(ResolverModuleName, allowed_fields: [{"query.deposit_account", "Baseline."}], hint: "Use the ADR.")
+      |> assert_issue(fn issue -> assert issue.message =~ ~r/Remove it from `allowed_fields`\. Use the ADR\.$/ end)
     end
   end
 end

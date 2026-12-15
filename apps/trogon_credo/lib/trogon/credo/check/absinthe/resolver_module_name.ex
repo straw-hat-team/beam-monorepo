@@ -57,7 +57,8 @@ defmodule Trogon.Credo.Check.Absinthe.ResolverModuleName do
       own parent elsewhere. Since `import_fields` may be written in another file
       than the object, this check reads every analyzed file at once. Imports are
       scoped per schema, a module that `use Absinthe.Schema` plus the modules it
-      reaches through `import_types`, and an object in a module no schema reaches
+      reaches through `import_types`, grouped imports and their `only:` and
+      `except:` options included, and an object in a module no schema reaches
       falls back to every import of the analyzed files.
 
       A field is declared with `field`, with any macro listed in `field_macros`,
@@ -107,7 +108,10 @@ defmodule Trogon.Credo.Check.Absinthe.ResolverModuleName do
         such as `"query.deposit_account"`. The reason is a non-blank string that
         documents why the field is allowed; an entry without one, or a name that is
         not `parent.field`, raises `ArgumentError`. A listed field that no longer
-        violates the check is reported as stale, so the baseline only shrinks.
+        violates the check is reported as stale, so the baseline only shrinks. A run
+        narrowed to part of the project, with files given on the command line or a
+        directory other than the working directory, reports no stale entry, since a
+        field outside of it would look gone, and still skips the violations.
         Defaults to `[]`.
         """,
         hint: """
@@ -143,7 +147,7 @@ defmodule Trogon.Credo.Check.Absinthe.ResolverModuleName do
           do: violation
 
     fields = Enum.flat_map(analyses, & &1.decls)
-    {issues, stale} = AbsintheResolvers.apply_allowed(violations, fields, context.allowed)
+    {issues, stale} = AbsintheResolvers.apply_allowed(violations, fields, context.allowed, exec)
 
     append_issues_and_timings(issues ++ Enum.map(stale, &stale_issue(&1, context)), exec)
 
@@ -209,7 +213,7 @@ defmodule Trogon.Credo.Check.Absinthe.ResolverModuleName do
   defp stale_issue(entry, context) do
     format_issue(
       IssueMeta.for(entry.source_file, context.params),
-      message: AbsintheResolvers.stale_message(entry, __MODULE__),
+      message: append_hint(AbsintheResolvers.stale_message(entry, __MODULE__), context.hint),
       trigger: Atom.to_string(entry.field),
       line_no: entry.meta[:line]
     )

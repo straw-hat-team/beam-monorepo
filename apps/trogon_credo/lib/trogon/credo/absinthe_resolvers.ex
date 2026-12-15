@@ -54,18 +54,28 @@ defmodule Trogon.Credo.AbsintheResolvers do
 
     schemas =
       for schema <- analyses |> Enum.flat_map(& &1.schemas) |> Enum.uniq() do
-        members = grow(MapSet.new([schema]), type_imports)
-        {members, exposure(Enum.filter(imports, &(&1.module in members)), suffixes)}
+        members = grow(%{schema => :all}, type_imports)
+        {members, exposure(Enum.filter(imports, &member_import?(&1, members)), suffixes)}
       end
 
     %{global: exposure(imports, suffixes), schemas: schemas}
   end
 
+  # The modules a schema reaches, as a map from module to the filter of the
+  # object names it reaches in it. An `import_types` edge carries the `only:` and
+  # `except:` options it is written with.
   defp grow(members, type_imports) do
-    grown = for {from, to} <- type_imports, from in members, into: members, do: to
+    grown =
+      Enum.reduce(type_imports, members, fn {from, to, filter}, grown ->
+        if Map.has_key?(members, from), do: Map.update(grown, to, filter, &union(&1, filter)), else: grown
+      end)
 
-    if MapSet.size(grown) == MapSet.size(members), do: members, else: grow(grown, type_imports)
+    if grown == members, do: members, else: grow(grown, type_imports)
   end
+
+  defp member_import?(%{parent: {:root_block, _operation}, module: module}, members), do: Map.has_key?(members, module)
+  defp member_import?(%{parent: {:object, name}, module: module}, members), do: exposed?(Map.get(members, module), name)
+  defp member_import?(_import, _members), do: false
 
   defp exposure(imports, suffixes), do: exposure(imports, suffixes, %{})
 
@@ -123,11 +133,11 @@ defmodule Trogon.Credo.AbsintheResolvers do
 
   def root_field?(%{parent: {:object, name}, field: field, module: module}, exposures, suffixes) do
     root_name?(name, suffixes) or
-      Enum.any?(exposure_maps(module, exposures), &exposed?(Map.get(&1, name), field))
+      Enum.any?(exposure_maps(module, name, exposures), &exposed?(Map.get(&1, name), field))
   end
 
-  defp exposure_maps(module, %{global: global, schemas: schemas}) do
-    case for {members, exposed} <- schemas, module in members, do: exposed do
+  defp exposure_maps(module, name, %{global: global, schemas: schemas}) do
+    case for {members, exposed} <- schemas, exposed?(Map.get(members, module), name), do: exposed do
       [] -> [global]
       scoped -> scoped
     end
@@ -168,7 +178,7 @@ defmodule Trogon.Credo.AbsintheResolvers do
   # fields that are not allowed and the allowed entries that suppressed nothing.
   # Only a field the analyzed files declare can go stale, so a run over a subset
   # of the files never reports an entry for a field it did not see.
-  def apply_allowed(violations, fields, allowed) do
+  def apply_allowed(violations, fields, allowed, exec) do
     suppressed =
       for {entry, _issue} <- violations,
           Map.has_key?(allowed, field_key(entry)),
@@ -182,8 +192,22 @@ defmodule Trogon.Credo.AbsintheResolvers do
       |> Enum.filter(&(Map.has_key?(allowed, field_key(&1)) and field_key(&1) not in suppressed))
       |> Enum.uniq_by(&field_key/1)
 
-    {kept, stale}
+    {kept, if(complete_run?(exec), do: stale, else: [])}
   end
+
+  # Whether the run covers the whole project, which an allowance needs to be told
+  # stale. Files named on the command line, or a directory other than the working
+  # directory, narrow the run to a subset, and a field the subset leaves out would
+  # look as if it no longer existed. Without an execution, such as a direct call,
+  # the files given are taken as the whole project.
+  def complete_run?(%Credo.Execution{cli_options: %Credo.CLI.Options{} = options}) do
+    switches = options.switches || %{}
+
+    Map.get(switches, :files_included, []) in [nil, []] and
+      (options.path == nil or Path.expand(options.path) == File.cwd!())
+  end
+
+  def complete_run?(_exec), do: true
 
   def stale_message(entry, check) do
     "The allowed field `#{field_key(entry)}` no longer violates `#{inspect(check)}`. " <>
@@ -208,17 +232,19 @@ defmodule Trogon.Credo.AbsintheResolvers do
     {walk_scope(body, %{ctx | module: module}, acc), ctx.aliases}
   end
 
-  defp walk({:use, _meta, [{:__aliases__, _, [:Absinthe, :Schema]} | _]}, %{module: module} = ctx, acc)
-       when is_binary(module) do
-    {push(acc, :schemas, module), ctx.aliases}
+  defp walk({:use, _meta, [{:__aliases__, _, parts} | _]}, %{module: module} = ctx, acc) when is_binary(module) do
+    if ModuleName.resolve(parts, ctx.aliases) == "Absinthe.Schema" do
+      {push(acc, :schemas, module), ctx.aliases}
+    else
+      {acc, ctx.aliases}
+    end
   end
 
-  defp walk({:import_types, _meta, [{:__aliases__, _, parts} | _]}, %{module: module} = ctx, acc)
-       when is_binary(module) do
-    case ModuleName.resolve(parts, ctx.aliases) do
-      nil -> {acc, ctx.aliases}
-      target -> {push(acc, :type_imports, {module, target}), ctx.aliases}
-    end
+  defp walk({:import_types, _meta, [target | rest]}, %{module: module} = ctx, acc) when is_binary(module) do
+    filter = import_filter(rest)
+    edges = for imported <- type_targets(target, ctx.aliases), do: {module, imported, filter}
+
+    {Enum.reduce(edges, acc, &push(&2, :type_imports, &1)), ctx.aliases}
   end
 
   defp walk({:import_fields, _meta, [name | rest]}, ctx, acc) when is_atom(name) do
@@ -241,8 +267,8 @@ defmodule Trogon.Credo.AbsintheResolvers do
     {scoped(args, {:object, name}, ctx, acc), ctx.aliases}
   end
 
-  defp walk({:node, _meta, [{kind, _, [name | _] = args}]}, ctx, acc) when kind in @scopes and is_atom(name) do
-    {scoped(args, {:object, name}, ctx, acc), ctx.aliases}
+  defp walk({:node, _meta, [{kind, _, [name | _]}, body]}, ctx, acc) when kind in @scopes and is_atom(name) do
+    {scoped([body], {:object, name}, ctx, acc), ctx.aliases}
   end
 
   defp walk({kind, _meta, [name | _] = args}, ctx, acc) when kind in @scopes and is_atom(name) do
@@ -294,6 +320,14 @@ defmodule Trogon.Credo.AbsintheResolvers do
     |> do_bodies()
     |> Enum.reduce(acc, &walk_scope(&1, %{ctx | parent: parent}, &2))
   end
+
+  defp type_targets({:__aliases__, _, parts}, aliases), do: List.wrap(ModuleName.resolve(parts, aliases))
+
+  defp type_targets({{:., _, [{:__aliases__, _, base}, :{}]}, _, nodes}, aliases) do
+    for {:__aliases__, _, parts} <- nodes, module = ModuleName.resolve(base ++ parts, aliases), do: module
+  end
+
+  defp type_targets(_target, _aliases), do: []
 
   # The aliases after an `alias`, with its targets resolved through the aliases
   # in scope, since `alias R.Query, as: Q` after `alias MyApp.Banking.Resolver, as: R`
@@ -358,7 +392,7 @@ defmodule Trogon.Credo.AbsintheResolvers do
 
     entries =
       for {kind, value, aliases} <- options ++ statements,
-          resolver = resolver(value, aliases),
+          resolver = resolver(value, aliases, ctx.module),
           do: %{
             id: id,
             field: name,
@@ -395,27 +429,34 @@ defmodule Trogon.Credo.AbsintheResolvers do
 
   defp block_statement(_statement, state), do: state
 
-  defp resolver({:&, _, [{:/, _, [{{:., _, [{:__MODULE__, _, context}, function]}, _, []}, arity]}]}, _aliases)
-       when is_atom(context) and is_atom(function) and is_integer(arity),
-       do: :local
-
-  defp resolver({:&, _, [{:/, _, [{{:., _, [{:__aliases__, _, parts}, function]}, _, []}, arity]}]}, aliases)
+  defp resolver({:&, _, [{:/, _, [{{:., _, [receiver, function]}, _, []}, arity]}]}, aliases, current)
        when is_atom(function) and is_integer(arity) do
-    if Enum.all?(parts, &is_atom/1) do
-      case ModuleName.resolve(parts, aliases) do
-        nil -> nil
-        module -> {:remote, module, function, arity}
-      end
+    case receiver_module(receiver, aliases) do
+      nil -> nil
+      :local -> :local
+      ^current -> :local
+      module -> {:remote, module, function, arity}
     end
   end
 
-  defp resolver({:&, _, [{:/, _, [{function, _, context}, arity]}]}, _aliases)
+  defp resolver({:&, _, [{:/, _, [{function, _, context}, arity]}]}, _aliases, _current)
        when is_atom(function) and is_atom(context) and is_integer(arity),
        do: :local
 
-  defp resolver({:&, _, [body]}, _aliases), do: if(placeholder?(body), do: :inline)
-  defp resolver({:fn, _, _}, _aliases), do: :inline
-  defp resolver(_ast, _aliases), do: nil
+  defp resolver({:&, _, [body]}, _aliases, _current), do: if(placeholder?(body), do: :inline)
+  defp resolver({:fn, _, _}, _aliases, _current), do: :inline
+  defp resolver(_ast, _aliases, _current), do: nil
+
+  defp receiver_module({:__MODULE__, _, context}, _aliases) when is_atom(context), do: :local
+
+  defp receiver_module({:__aliases__, _, parts}, aliases) do
+    if Enum.all?(parts, &is_atom/1), do: ModuleName.resolve(parts, aliases)
+  end
+
+  defp receiver_module(module, _aliases) when is_atom(module) and module not in [nil, true, false],
+    do: ModuleName.full(module)
+
+  defp receiver_module(_receiver, _aliases), do: nil
 
   # A capture such as `&{:ok, {&1, &2, &3}}` is an anonymous function.
   defp placeholder?(body) do

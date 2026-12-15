@@ -472,4 +472,65 @@ defmodule Trogon.Credo.Check.Absinthe.ResolverModuleTest do
       assert resolve.message =~ "`resolve` of field `transfer_posted`"
     end)
   end
+
+  describe "receivers of the schema module" do
+    test "reports a capture through an alias of the enclosing module" do
+      """
+      defmodule MyApp.Banking.Schema do
+        alias MyApp.Banking.Schema, as: S
+
+        subscription do
+          field :transfer_posted, :transfer do
+            config &S.config/2
+            resolve &S.resolve/3
+          end
+        end
+      end
+      """
+      |> to_source_file()
+      |> run_check(ResolverModule)
+      |> assert_issues(fn issues -> assert length(issues) == 2 end)
+    end
+
+    test "reports a capture written with the full name of the enclosing module" do
+      """
+      defmodule MyApp.Banking.Schema do
+        query do
+          field :deposit_account, :deposit_account, resolve: &MyApp.Banking.Schema.resolve/3
+        end
+      end
+      """
+      |> to_source_file()
+      |> run_check(ResolverModule)
+      |> assert_issue()
+    end
+  end
+
+  describe "partial runs and hints" do
+    @source """
+    defmodule MyApp.Schema do
+      query do
+        field :deposit_account, :deposit_account, resolve: &Query.DepositAccount.resolve/3
+      end
+    end
+    """
+
+    test "keeps reporting violations but no stale allowance when files were given" do
+      exec = Credo.Execution.build()
+      exec = %{exec | cli_options: %Credo.CLI.Options{path: File.cwd!(), switches: %{files_included: ["lib/a.ex"]}}}
+
+      ResolverModule.run_on_all_source_files(exec, [to_source_file(@source)],
+        allowed_fields: [{"query.deposit_account", "Baseline."}]
+      )
+
+      assert Credo.Execution.get_issues(exec) == []
+    end
+
+    test "appends the hint to a stale allowance" do
+      @source
+      |> to_source_file()
+      |> run_check(ResolverModule, allowed_fields: [{"query.deposit_account", "Baseline."}], hint: "Use the ADR.")
+      |> assert_issue(fn issue -> assert issue.message =~ ~r/Remove it from `allowed_fields`\. Use the ADR\.$/ end)
+    end
+  end
 end

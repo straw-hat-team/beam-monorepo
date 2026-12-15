@@ -354,4 +354,48 @@ defmodule Trogon.Credo.Check.Absinthe.ResolverFunctionNameTest do
       |> refute_issues()
     end
   end
+
+  describe "literal module atoms and partial runs" do
+    test "reads a capture of a module written as a literal atom" do
+      """
+      defmodule MyApp.Schema do
+        query do
+          field :deposit_account, :deposit_account, resolve: &:"Elixir.Query.DepositAccount".fetch/3
+          field :loan, :loan, resolve: dataloader(Ledger)
+        end
+      end
+      """
+      |> to_source_file()
+      |> run_check(ResolverFunctionName)
+      |> assert_issue(fn issue ->
+        assert issue.message =~ "expected `&Query.DepositAccount.resolve/3`, found `&Query.DepositAccount.fetch/3`"
+      end)
+    end
+
+    @source """
+    defmodule MyApp.Schema do
+      query do
+        field :deposit_account, :deposit_account, resolve: &Query.DepositAccount.resolve/3
+      end
+    end
+    """
+
+    test "reports no stale allowance when files were given" do
+      exec = Credo.Execution.build()
+      exec = %{exec | cli_options: %Credo.CLI.Options{path: File.cwd!(), switches: %{files_included: ["lib/a.ex"]}}}
+
+      ResolverFunctionName.run_on_all_source_files(exec, [to_source_file(@source)],
+        allowed_fields: [{"query.deposit_account", "Baseline."}]
+      )
+
+      assert Credo.Execution.get_issues(exec) == []
+    end
+
+    test "appends the hint to a stale allowance" do
+      @source
+      |> to_source_file()
+      |> run_check(ResolverFunctionName, allowed_fields: [{"query.deposit_account", "Baseline."}], hint: "Use the ADR.")
+      |> assert_issue(fn issue -> assert issue.message =~ ~r/Remove it from `allowed_fields`\. Use the ADR\.$/ end)
+    end
+  end
 end
