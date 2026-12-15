@@ -398,4 +398,24 @@ defmodule Trogon.Credo.Check.Absinthe.ResolverFunctionNameTest do
       |> assert_issue(fn issue -> assert issue.message =~ ~r/Remove it from `allowed_fields`\. Use the ADR\.$/ end)
     end
   end
+
+  describe "nested modules" do
+    test "resolves the implicit alias of a nested module after its definition" do
+      """
+      defmodule MyApp.Banking do
+        defmodule Schema do
+        end
+
+        query do
+          field :deposit_account, :deposit_account, resolve: &Schema.fetch/3
+        end
+      end
+      """
+      |> to_source_file()
+      |> run_check(ResolverFunctionName)
+      |> assert_issue(fn issue ->
+        assert issue.message =~ "found `&MyApp.Banking.Schema.fetch/3`"
+      end)
+    end
+  end
 end

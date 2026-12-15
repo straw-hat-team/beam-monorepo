@@ -126,8 +126,9 @@ defmodule Trogon.Credo.AbsintheResolvers do
 
   # Whether a field is a root field: declared in a root block, in an object named
   # as a root, or exposed to a root through `import_fields`. The imports of the
-  # schemas that reach the module of the field decide, and every import decides
-  # when no schema does.
+  # schemas that reach the object decide. When some schema reaches the module but
+  # an `import_types` filter leaves the object out, no schema owns it and it is
+  # not flattened. Every import decides only for a module no schema reaches.
   def root_field?(%{parent: {:root_block, _operation}}, _exposures, _suffixes), do: true
   def root_field?(%{parent: nil}, _exposures, _suffixes), do: false
 
@@ -137,7 +138,10 @@ defmodule Trogon.Credo.AbsintheResolvers do
   end
 
   defp exposure_maps(module, name, %{global: global, schemas: schemas}) do
+    reached? = Enum.any?(schemas, fn {members, _exposed} -> Map.has_key?(members, module) end)
+
     case for {members, exposed} <- schemas, exposed?(Map.get(members, module), name), do: exposed do
+      [] when reached? -> []
       [] -> [global]
       scoped -> scoped
     end
@@ -227,9 +231,18 @@ defmodule Trogon.Credo.AbsintheResolvers do
 
   defp walk({:defmodule, _meta, [{:__aliases__, _, parts}, [{:do, body}]]}, ctx, acc) do
     name = ModuleName.full(parts)
-    module = if ctx.module, do: ctx.module <> "." <> name, else: name
 
-    {walk_scope(body, %{ctx | module: module}, acc), ctx.aliases}
+    # Nested in a module, the first segment becomes an alias of the nested name,
+    # which the rest of the outer module and the body itself both see.
+    {module, aliases} =
+      if ctx.module && hd(parts) != Elixir do
+        first = Atom.to_string(hd(parts))
+        {ctx.module <> "." <> name, Map.put(ctx.aliases, first, ctx.module <> "." <> first)}
+      else
+        {name, ctx.aliases}
+      end
+
+    {walk_scope(body, %{ctx | module: module, aliases: aliases}, acc), aliases}
   end
 
   defp walk({:use, _meta, [{:__aliases__, _, parts} | _]}, %{module: module} = ctx, acc) when is_binary(module) do

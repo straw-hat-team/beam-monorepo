@@ -533,4 +533,22 @@ defmodule Trogon.Credo.Check.Absinthe.ResolverModuleTest do
       |> assert_issue(fn issue -> assert issue.message =~ ~r/Remove it from `allowed_fields`\. Use the ADR\.$/ end)
     end
   end
+
+  describe "nested modules" do
+    test "reads a capture of the nested module through its implicit alias as local" do
+      """
+      defmodule MyApp.Banking do
+        defmodule Schema do
+          query do
+            field :deposit_account, :deposit_account, resolve: &Schema.resolve/3
+            field :loan, :loan, resolve: &Query.Loan.resolve/3
+          end
+        end
+      end
+      """
+      |> to_source_file()
+      |> run_check(ResolverModule)
+      |> assert_issue(fn issue -> assert issue.line_no == 4 end)
+    end
+  end
 end

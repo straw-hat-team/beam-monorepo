@@ -58,7 +58,8 @@ defmodule Trogon.Credo.Check.Absinthe.ResolverModuleName do
       than the object, this check reads every analyzed file at once. Imports are
       scoped per schema, a module that `use Absinthe.Schema` plus the modules it
       reaches through `import_types`, grouped imports and their `only:` and
-      `except:` options included, and an object in a module no schema reaches
+      `except:` options included, an object that such a filter leaves out is not
+      flattened by that schema, and an object in a module no schema reaches
       falls back to every import of the analyzed files.
 
       A field is declared with `field`, with any macro listed in `field_macros`,

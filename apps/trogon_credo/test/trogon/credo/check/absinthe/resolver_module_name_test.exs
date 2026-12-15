@@ -993,6 +993,60 @@ defmodule Trogon.Credo.Check.Absinthe.ResolverModuleNameTest do
     end
   end
 
+  describe "types excluded by a schema" do
+    test "does not use the global fallback for a type that import_types leaves out" do
+      types_a =
+        to_source_file(
+          """
+          defmodule MyApp.Schema.Types.Loans do
+            use Absinthe.Schema.Notation
+
+            object :loan do
+              field :id, :id, resolve: &Query.IdOfLoan.resolve/3
+            end
+
+            object :deposit_account do
+              field :balance, :string, resolve: &Query.BalanceOfDepositAccount.resolve/3
+            end
+          end
+          """,
+          "lib/types/loans.ex"
+        )
+
+      types_b =
+        to_source_file(
+          """
+          defmodule MyApp.Schema.Types.Branches do
+            use Absinthe.Schema.Notation
+
+            object :deposit_account do
+              field :balance, :string, resolve: &Query.Balance.resolve/3
+            end
+          end
+          """,
+          "lib/types/branches.ex"
+        )
+
+      schema =
+        to_source_file(
+          """
+          defmodule MyApp.Schema do
+            use Absinthe.Schema
+            import_types MyApp.Schema.Types.Loans, only: [:loan]
+            import_types MyApp.Schema.Types.Branches
+
+            query do
+              import_fields :deposit_account
+            end
+          end
+          """,
+          "lib/schema.ex"
+        )
+
+      [types_a, types_b, schema] |> run_check(ResolverModuleName) |> refute_issues()
+    end
+  end
+
   describe "partial runs and hints" do
     defp partial_exec do
       exec = Credo.Execution.build()
