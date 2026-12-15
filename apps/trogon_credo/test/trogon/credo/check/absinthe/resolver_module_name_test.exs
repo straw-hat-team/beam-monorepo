@@ -829,4 +829,44 @@ defmodule Trogon.Credo.Check.Absinthe.ResolverModuleNameTest do
       |> refute_issues()
     end
   end
+
+  describe "absolute alias targets" do
+    test "does not expand an explicit Elixir target through an alias" do
+      """
+      defmodule MyApp.Schema do
+        alias Other.Banking, as: Banking
+        alias Elixir.Banking.Resolver.Query, as: Q
+
+        subscription do
+          field :transfer_posted, :transfer do
+            config &Elixir.Banking.Resolver.Query.TransferPosted.config/2
+            resolve &Q.TransferPosted.resolve/3
+          end
+        end
+      end
+      """
+      |> to_source_file()
+      |> run_check(ResolverModuleName)
+      |> refute_issues()
+    end
+
+    test "still expands a relative target through an alias" do
+      """
+      defmodule MyApp.Schema do
+        alias Other.Banking, as: Banking
+        alias Banking.Resolver.Query, as: Q
+
+        subscription do
+          field :transfer_posted, :transfer do
+            config &Other.Banking.Resolver.Query.TransferPosted.config/2
+            resolve &Q.TransferPosted.resolve/3
+          end
+        end
+      end
+      """
+      |> to_source_file()
+      |> run_check(ResolverModuleName)
+      |> refute_issues()
+    end
+  end
 end

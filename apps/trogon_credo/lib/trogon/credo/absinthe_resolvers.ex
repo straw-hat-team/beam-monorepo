@@ -299,10 +299,21 @@ defmodule Trogon.Credo.AbsintheResolvers do
   # in scope, since `alias R.Query, as: Q` after `alias MyApp.Banking.Resolver, as: R`
   # means `MyApp.Banking.Resolver.Query`.
   defp add_aliases(aliases, ast) do
+    absolute? = absolute?(ast)
+
     ast
     |> ModuleName.alias_bindings()
-    |> Enum.reduce(aliases, fn {name, target}, aliases -> Map.put(aliases, name, resolve_target(target, aliases)) end)
+    |> Enum.reduce(aliases, fn {name, target}, aliases ->
+      target = if absolute?, do: target, else: resolve_target(target, aliases)
+      Map.put(aliases, name, target)
+    end)
   end
+
+  # A target written with an explicit `Elixir.` prefix bypasses the aliases in
+  # scope, which `ModuleName.alias_bindings/1` no longer shows once it strips it.
+  defp absolute?({:alias, _, [{:__aliases__, _, [Elixir | _]} | _]}), do: true
+  defp absolute?({:alias, _, [{{:., _, [{:__aliases__, _, [Elixir | _]}, :{}]}, _, _} | _]}), do: true
+  defp absolute?(_ast), do: false
 
   defp resolve_target(target, aliases) do
     [head | rest] = String.split(target, ".")

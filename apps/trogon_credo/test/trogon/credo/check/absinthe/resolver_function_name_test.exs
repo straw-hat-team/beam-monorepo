@@ -268,7 +268,7 @@ defmodule Trogon.Credo.Check.Absinthe.ResolverFunctionNameTest do
             {"deposit_account.balance.amount", "Why."}
           ] do
         assert_raise ArgumentError, ~r/invalid allowed_fields entry/, fn ->
-          ResolverFunctionName.run(to_source_file(@source), allowed_fields: [entry])
+          ResolverFunctionName.run_on_all_source_files(nil, [to_source_file(@source)], allowed_fields: [entry])
         end
       end
     end
@@ -320,6 +320,38 @@ defmodule Trogon.Credo.Check.Absinthe.ResolverFunctionNameTest do
       |> to_source_file()
       |> run_check(ResolverFunctionName)
       |> assert_issue()
+    end
+  end
+
+  describe "allowed_fields across files" do
+    test "does not report an allowance as stale when another file still violates it" do
+      violating =
+        to_source_file(
+          """
+          defmodule MyApp.Schema.Retail do
+            query do
+              field :balance, :string, resolve: &Query.Balance.fetch/3
+            end
+          end
+          """,
+          "lib/retail.ex"
+        )
+
+      declaring =
+        to_source_file(
+          """
+          defmodule MyApp.Schema.Branch do
+            query do
+              field :balance, :string
+            end
+          end
+          """,
+          "lib/branch.ex"
+        )
+
+      [violating, declaring]
+      |> run_check(ResolverFunctionName, allowed_fields: [{"query.balance", "Baseline."}])
+      |> refute_issues()
     end
   end
 end

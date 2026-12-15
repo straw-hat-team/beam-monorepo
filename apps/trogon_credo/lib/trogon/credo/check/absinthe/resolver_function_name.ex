@@ -2,6 +2,7 @@ defmodule Trogon.Credo.Check.Absinthe.ResolverFunctionName do
   use Credo.Check,
     base_priority: :high,
     category: :readability,
+    run_on_all: true,
     param_defaults: [
       field_macros: [:field],
       allowed_fields: [],
@@ -84,29 +85,31 @@ defmodule Trogon.Credo.Check.Absinthe.ResolverFunctionName do
 
   @doc false
   @impl true
-  def run(%SourceFile{} = source_file, params) do
-    issue_meta = IssueMeta.for(source_file, params)
+  def run_on_all_source_files(exec, source_files, params) do
     macros = params |> Params.get(:field_macros, __MODULE__) |> List.wrap()
-    hint = Params.get(params, :hint, __MODULE__)
     allowed = params |> Params.get(:allowed_fields, __MODULE__) |> AbsintheResolvers.allowed_fields!()
+    context = %{params: params, hint: Params.get(params, :hint, __MODULE__)}
 
-    %{fields: fields, decls: decls} = AbsintheResolvers.analyze(source_file, macros)
-    violations = Enum.flat_map(fields, fn entry -> for issue <- issue(entry, issue_meta, hint), do: {entry, issue} end)
+    analyses = Enum.map(source_files, &AbsintheResolvers.analyze(&1, macros))
+    violations = for %{fields: fields} <- analyses, entry <- fields, issue <- issue(entry, context), do: {entry, issue}
+    decls = Enum.flat_map(analyses, & &1.decls)
     {issues, stale} = AbsintheResolvers.apply_allowed(violations, decls, allowed)
 
-    issues ++ Enum.map(stale, &stale_issue(&1, issue_meta))
+    append_issues_and_timings(issues ++ Enum.map(stale, &stale_issue(&1, context)), exec)
+
+    :ok
   end
 
-  defp stale_issue(entry, issue_meta) do
+  defp stale_issue(entry, context) do
     format_issue(
-      issue_meta,
+      IssueMeta.for(entry.source_file, context.params),
       message: AbsintheResolvers.stale_message(entry, __MODULE__),
       trigger: Atom.to_string(entry.field),
       line_no: entry.meta[:line]
     )
   end
 
-  defp issue(%{resolver: {:remote, module, function, arity}} = entry, issue_meta, hint) do
+  defp issue(%{resolver: {:remote, module, function, arity}} = entry, context) do
     {expected_function, expected_arity} = Map.fetch!(@expected, entry.kind)
 
     if {function, arity} == {expected_function, expected_arity} do
@@ -121,8 +124,8 @@ defmodule Trogon.Credo.Check.Absinthe.ResolverFunctionName do
 
       [
         format_issue(
-          issue_meta,
-          message: append_hint(message, hint),
+          IssueMeta.for(entry.source_file, context.params),
+          message: append_hint(message, context.hint),
           trigger: "#{module}.#{function}/#{arity}",
           line_no: entry.meta[:line],
           column: entry.meta[:column] + 1
@@ -131,7 +134,7 @@ defmodule Trogon.Credo.Check.Absinthe.ResolverFunctionName do
     end
   end
 
-  defp issue(_entry, _issue_meta, _hint), do: []
+  defp issue(_entry, _context), do: []
 
   defp append_hint(message, nil), do: message
   defp append_hint(message, hint), do: "#{message} #{hint}"

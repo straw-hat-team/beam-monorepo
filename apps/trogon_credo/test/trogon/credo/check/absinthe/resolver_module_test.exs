@@ -452,4 +452,24 @@ defmodule Trogon.Credo.Check.Absinthe.ResolverModuleTest do
       |> assert_issues(fn issues -> assert length(issues) == 2 end)
     end
   end
+
+  test "reports resolve and config captured from the schema module itself" do
+    """
+    defmodule MyApp.Schema do
+      subscription do
+        field :transfer_posted, :transfer do
+          config &__MODULE__.config/2
+          resolve &__MODULE__.resolve/3
+        end
+      end
+    end
+    """
+    |> to_source_file()
+    |> run_check(ResolverModule)
+    |> assert_issues(fn issues ->
+      assert [config, resolve] = Enum.sort_by(issues, & &1.line_no)
+      assert config.message =~ "`config` of field `transfer_posted`"
+      assert resolve.message =~ "`resolve` of field `transfer_posted`"
+    end)
+  end
 end
