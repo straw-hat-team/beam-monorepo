@@ -132,12 +132,16 @@ if Code.ensure_loaded?(OpentelemetryProcessPropagator.Task.Supervisor) do
         Expectation.times!(opts),
         fn supervisor, module, function, args, start_opts
            when is_atom(module) and is_atom(function) and is_list(args) and is_list(start_opts) ->
+          # Record first, so the call is asserted even when the real call exits,
+          # such as for a supervisor name nothing registered.
           Expectation.record(
             recorder,
             __MODULE__,
             {:start_child, [supervisor, module, function, args, start_opts]},
-            PropagatorSupervisor.start_child(supervisor, module, function, args, start_opts)
+            :ok
           )
+
+          PropagatorSupervisor.start_child(supervisor, module, function, args, start_opts)
         end
       )
     end

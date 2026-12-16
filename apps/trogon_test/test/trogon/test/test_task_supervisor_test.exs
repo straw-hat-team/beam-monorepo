@@ -51,6 +51,18 @@ defmodule Trogon.Test.TestTaskSupervisorTest do
   end
 
   describe "expect_start_child/1" do
+    test "records the call even when the real call exits" do
+      TestTaskSupervisor.expect_start_child(times: 1)
+
+      assert {:noproc, _} =
+               catch_exit(
+                 MockTaskSupervisor.start_child(:unregistered_supervisor, __MODULE__, :report, [self(), :x], [])
+               )
+
+      TestTaskSupervisor.assert_received_start_child(:unregistered_supervisor, __MODULE__, :report, [self(), :x], [])
+      Trogon.Test.assert_empty_mailbox()
+    end
+
     test "starts a real child and records the call", %{supervisor: supervisor} do
       TestTaskSupervisor.expect_start_child(times: 1)
 
