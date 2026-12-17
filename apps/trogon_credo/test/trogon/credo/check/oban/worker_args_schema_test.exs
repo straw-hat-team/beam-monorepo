@@ -55,6 +55,40 @@ defmodule Trogon.Credo.Check.Oban.WorkerArgsSchemaTest do
     |> refute_issues()
   end
 
+  test "does not count a function named args_schema" do
+    """
+    defmodule MyApp.Mailer.WelcomeEmailSender do
+      use Oban.Pro.Worker, queue: :mailers
+
+      def args_schema, do: %{}
+    end
+    """
+    |> to_source_file()
+    |> run_check(WorkerArgsSchema)
+    |> assert_issue(fn issue -> assert issue.trigger == "MyApp.Mailer.WelcomeEmailSender" end)
+  end
+
+  test "does not let one declaration of a module lend its schema to another" do
+    """
+    if Code.ensure_loaded?(Oban.Pro.Worker) do
+      defmodule MyApp.Mailer.WelcomeEmailSender do
+        use Oban.Pro.Worker, queue: :mailers
+
+        args_schema do
+          field :user_id, :id
+        end
+      end
+    else
+      defmodule MyApp.Mailer.WelcomeEmailSender do
+        use Oban.Pro.Worker, queue: :mailers
+      end
+    end
+    """
+    |> to_source_file()
+    |> run_check(WorkerArgsSchema)
+    |> assert_issue(fn issue -> assert issue.line_no == 10 end)
+  end
+
   test "does not report a plain Oban.Worker by default" do
     """
     defmodule MyApp.Mailer.WelcomeEmailSender do

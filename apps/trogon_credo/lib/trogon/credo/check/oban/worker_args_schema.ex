@@ -92,44 +92,57 @@ defmodule Trogon.Credo.Check.Oban.WorkerArgsSchema do
   defp issues(source_file, params, for_use) do
     issue_meta = IssueMeta.for(source_file, params)
     hint = Params.get(params, :hint, __MODULE__)
-    with_schema = source_file |> SourceFile.ast() |> schema_namespaces([], MapSet.new())
+    with_schema = source_file |> SourceFile.ast() |> schema_declarations({[], nil}, MapSet.new())
 
     source_file
     |> ModuleDeclaration.collect_module_declarations(using: for_use)
-    |> Enum.reject(&MapSet.member?(with_schema, &1.namespace))
+    |> Enum.reject(&MapSet.member?(with_schema, declaration_key(&1.namespace, &1.meta)))
     |> Enum.map(&issue_for(issue_meta, &1, hint))
   end
 
-  # The namespaces of the modules whose own body calls `args_schema`, computed
-  # the way `Trogon.Credo.ModuleDeclaration` computes them, so a nested
-  # `defmodule` extends the namespace of the enclosing one.
-  defp schema_namespaces({:defmodule, _meta, [{:__aliases__, _alias_meta, parts} | rest]}, namespace, acc) do
-    schema_namespaces(rest, namespace ++ parts, acc)
+  # The `defmodule` declarations whose own body calls `args_schema`, keyed by
+  # namespace and source position, so two declarations of the same module, one
+  # per branch of a conditional for instance, do not share a schema. Namespaces
+  # are computed the way `Trogon.Credo.ModuleDeclaration` computes them, so a
+  # nested `defmodule` extends the namespace of the enclosing one.
+  #
+  # Function definitions are skipped as a whole: `args_schema` is a module body
+  # macro, so a function named `args_schema` or a call inside a function body
+  # declares nothing.
+  defp schema_declarations({:defmodule, _meta, [{:__aliases__, meta, parts} | rest]}, {namespace, _key}, acc) do
+    full_namespace = namespace ++ parts
+    schema_declarations(rest, {full_namespace, declaration_key(full_namespace, meta)}, acc)
   end
 
-  defp schema_namespaces({:defmodule, _meta, [name | rest]}, _namespace, acc) do
-    schema_namespaces(rest, [name], acc)
+  defp schema_declarations({:defmodule, _meta, [name | rest]}, _owner, acc) do
+    schema_declarations(rest, {[name], nil}, acc)
   end
 
-  defp schema_namespaces({:quote, _meta, _args}, _namespace, acc), do: acc
+  defp schema_declarations({:quote, _meta, _args}, _owner, acc), do: acc
 
-  defp schema_namespaces({:args_schema, _meta, args}, namespace, acc) when is_list(args) do
-    MapSet.put(acc, namespace)
+  defp schema_declarations({def, _meta, _args}, _owner, acc) when def in [:def, :defp, :defmacro, :defmacrop] do
+    acc
   end
 
-  defp schema_namespaces({_, _, args}, namespace, acc) when is_list(args) do
-    schema_namespaces(args, namespace, acc)
+  defp schema_declarations({:args_schema, _meta, [[{:do, _block}]]}, {_namespace, key}, acc) when key != nil do
+    MapSet.put(acc, key)
   end
 
-  defp schema_namespaces({left, right}, namespace, acc) do
-    schema_namespaces(right, namespace, schema_namespaces(left, namespace, acc))
+  defp schema_declarations({_, _, args}, owner, acc) when is_list(args) do
+    schema_declarations(args, owner, acc)
   end
 
-  defp schema_namespaces(list, namespace, acc) when is_list(list) do
-    Enum.reduce(list, acc, &schema_namespaces(&1, namespace, &2))
+  defp schema_declarations({left, right}, owner, acc) do
+    schema_declarations(right, owner, schema_declarations(left, owner, acc))
   end
 
-  defp schema_namespaces(_ast, _namespace, acc), do: acc
+  defp schema_declarations(list, owner, acc) when is_list(list) do
+    Enum.reduce(list, acc, &schema_declarations(&1, owner, &2))
+  end
+
+  defp schema_declarations(_ast, _owner, acc), do: acc
+
+  defp declaration_key(namespace, meta), do: {namespace, meta[:line], meta[:column]}
 
   defp issue_for(issue_meta, module, hint) do
     message =
