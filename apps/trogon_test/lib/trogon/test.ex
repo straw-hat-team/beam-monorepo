@@ -39,7 +39,8 @@ defmodule Trogon.Test do
   `verify_mailbox_on_exit!/1`, and stubs each
   mock to call the real module until the test expects a call. `Trogon.Test.TestUUID`
   and `Trogon.Test.TestTelemetry` are included when the project depends on
-  `:uniq` and `:telemetry`, and `Trogon.Test.TestGRPC` when it depends on
+  `:uniq` and `:telemetry`, `Trogon.Test.TestTaskSupervisor` when it depends on
+  `:opentelemetry_process_propagator`, and `Trogon.Test.TestGRPC` when it depends on
   `:grpc_server` and `:mock_grpc`.
 
   Every expected call a mock records lands in the test's mailbox under the
@@ -182,7 +183,7 @@ defmodule Trogon.Test do
       Trogon.Test.MockProcess,
       Trogon.Test.MockRand,
       Trogon.Test.MockTask
-    ] ++ uniq_mocks()
+    ] ++ uniq_mocks() ++ otel_task_supervisor_mocks()
   end
 
   defp stubbed do
@@ -193,7 +194,7 @@ defmodule Trogon.Test do
       Trogon.Test.TestProcess,
       Trogon.Test.TestRand,
       Trogon.Test.TestTask
-    ] ++ uniq_stubbed()
+    ] ++ uniq_stubbed() ++ otel_task_supervisor_stubbed()
   end
 
   defp helpers do
@@ -206,6 +207,14 @@ defmodule Trogon.Test do
   else
     defp uniq_mocks, do: []
     defp uniq_stubbed, do: []
+  end
+
+  if Code.ensure_loaded?(OpentelemetryProcessPropagator.Task.Supervisor) do
+    defp otel_task_supervisor_mocks, do: [Trogon.Test.MockTaskSupervisor]
+    defp otel_task_supervisor_stubbed, do: [Trogon.Test.TestTaskSupervisor]
+  else
+    defp otel_task_supervisor_mocks, do: []
+    defp otel_task_supervisor_stubbed, do: []
   end
 
   if Code.ensure_loaded?(GRPC.Server.Stream) and Code.ensure_loaded?(MockGRPC) do

@@ -37,6 +37,7 @@ Each `Trogon.Test.Test*` module documents the facade lines and config for its mo
 Some helpers are compiled only when your project already depends on what they cover, so `trogon_test` adds none of these dependencies:
 
 - `Trogon.Test.TestUUID`, the `Uniq.UUID` mock, needs `:uniq`.
+- `Trogon.Test.TestTaskSupervisor`, the `OpentelemetryProcessPropagator.Task.Supervisor.start_child` mock, needs `:opentelemetry_process_propagator`.
 - `Trogon.Test.TestTelemetry`, the `:telemetry` event assertions, needs `:telemetry`.
 - `Trogon.Test.TestGRPC`, a fake `GRPC.Server.Stream` that records replies, an interceptor callback, and expectations for client stub calls, needs `:grpc_server` and `:mock_grpc`.
 
