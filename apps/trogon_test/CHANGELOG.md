@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/straw-hat-team/beam-monorepo/compare/trogon_test@v0.7.0...trogon_test@v0.8.0) (2026-12-17)
+
+
+### Features
+
+* **trogon_test:** Add TestTaskSupervisor for OpenTelemetry start_child ([#604](https://github.com/straw-hat-team/beam-monorepo/issues/604)) ([31ba92b](https://github.com/straw-hat-team/beam-monorepo/commit/31ba92b89c5b5c29a28f9ba7b2fe02883d73388d))
+
 ## [0.7.0](https://github.com/straw-hat-team/beam-monorepo/compare/trogon_test@v0.6.0...trogon_test@v0.7.0) (2026-12-17)
 
 
