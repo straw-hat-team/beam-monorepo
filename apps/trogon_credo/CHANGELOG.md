@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.15.0](https://github.com/straw-hat-team/beam-monorepo/compare/trogon_credo@v0.14.0...trogon_credo@v0.15.0) (2026-12-17)
+
+
+### Features
+
+* **trogon_credo:** Add Absinthe resolver checks ([#600](https://github.com/straw-hat-team/beam-monorepo/issues/600)) ([ab9ed91](https://github.com/straw-hat-team/beam-monorepo/commit/ab9ed91424ee8927e1be20bf7d407b5fe12e8277))
+* **trogon_credo:** Require args_schema on Oban Pro workers ([#606](https://github.com/straw-hat-team/beam-monorepo/issues/606)) ([f0eee18](https://github.com/straw-hat-team/beam-monorepo/commit/f0eee18329b90a4f5c1b75a4ad8372edb646463a))
+
 ## [0.14.0](https://github.com/straw-hat-team/beam-monorepo/compare/trogon_credo@v0.13.1...trogon_credo@v0.14.0) (2026-11-24)
 
 
