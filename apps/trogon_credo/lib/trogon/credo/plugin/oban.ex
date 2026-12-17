@@ -16,6 +16,7 @@ defmodule Trogon.Credo.Plugin.Oban do
     * `Trogon.Credo.Check.Oban.WorkerQueue`
     * `Trogon.Credo.Check.Oban.WorkerName`
     * `Trogon.Credo.Check.Oban.ForbiddenDecorator`
+    * `Trogon.Credo.Check.Oban.WorkerArgsSchema`
 
   ## Params
 
@@ -23,6 +24,10 @@ defmodule Trogon.Credo.Plugin.Oban do
       and `Trogon.Credo.Check.Oban.WorkerName`. Left out, each check's own default
       applies.
     * `suffixes` - forwarded to `Trogon.Credo.Check.Oban.WorkerName`.
+    * `pro_workers` - forwarded as `for_use` to
+      `Trogon.Credo.Check.Oban.WorkerArgsSchema`. Kept apart from `workers`, since
+      `args_schema` exists only on `Oban.Pro.Worker` and the modules wrapping it.
+      Left out, the check's own default applies.
     * `except` - a list of the checks above to leave disabled.
 
   A check the project configures in its own `.credo.exs` keeps that entry, params
@@ -34,6 +39,7 @@ defmodule Trogon.Credo.Plugin.Oban do
   """
 
   alias Trogon.Credo.Check.Oban.ForbiddenDecorator
+  alias Trogon.Credo.Check.Oban.WorkerArgsSchema
   alias Trogon.Credo.Check.Oban.WorkerName
   alias Trogon.Credo.Check.Oban.WorkerQueue
   alias Trogon.Credo.PluginSupport
@@ -43,7 +49,8 @@ defmodule Trogon.Credo.Plugin.Oban do
     PluginSupport.enable_checks(exec, __MODULE__, [
       {WorkerQueue, PluginSupport.check_params(exec, __MODULE__, workers: :for_use)},
       {WorkerName, PluginSupport.check_params(exec, __MODULE__, [{:workers, :for_use}, :suffixes])},
-      {ForbiddenDecorator, []}
+      {ForbiddenDecorator, []},
+      {WorkerArgsSchema, PluginSupport.check_params(exec, __MODULE__, pro_workers: :for_use)}
     ])
   end
 end

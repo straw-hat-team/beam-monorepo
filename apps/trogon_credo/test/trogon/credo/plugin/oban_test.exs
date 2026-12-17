@@ -2,6 +2,7 @@ defmodule Trogon.Credo.Plugin.ObanTest do
   use Trogon.Credo.PluginCase, async: false
 
   alias Trogon.Credo.Check.Oban.ForbiddenDecorator
+  alias Trogon.Credo.Check.Oban.WorkerArgsSchema
   alias Trogon.Credo.Check.Oban.WorkerName
   alias Trogon.Credo.Check.Oban.WorkerQueue
   alias Trogon.Credo.Plugin.Oban, as: ObanPlugin
@@ -64,5 +65,23 @@ defmodule Trogon.Credo.Plugin.ObanTest do
     plugins = [{ObanPlugin, [except: [WorkerName, ForbiddenDecorator]]}]
 
     assert [%{check: WorkerQueue}] = run_credo(config(plugins), [{"sample.ex", @source}])
+  end
+
+  test "enables the args schema check and forwards pro_workers to it" do
+    source = """
+    defmodule MyApp.Mailer.WelcomeEmailSender do
+      use Oban.Pro.Worker, queue: :mailers
+    end
+
+    defmodule MyApp.Billing.InvoiceReminder do
+      use MyApp.ProWorker, queue: :billing
+    end
+    """
+
+    default = run_credo(config([{ObanPlugin, []}]), [{"sample.ex", source}])
+    assert [%{trigger: "MyApp.Mailer.WelcomeEmailSender"}] = Enum.filter(default, &(&1.check == WorkerArgsSchema))
+
+    forwarded = run_credo(config([{ObanPlugin, [pro_workers: [MyApp.ProWorker]]}]), [{"sample.ex", source}])
+    assert [%{trigger: "MyApp.Billing.InvoiceReminder"}] = Enum.filter(forwarded, &(&1.check == WorkerArgsSchema))
   end
 end
