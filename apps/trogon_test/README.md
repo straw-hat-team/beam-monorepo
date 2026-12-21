@@ -40,6 +40,7 @@ Some helpers are compiled only when your project already depends on what they co
 - `Trogon.Test.TestTaskSupervisor`, the `OpentelemetryProcessPropagator.Task.Supervisor.start_child` mock, needs `:opentelemetry_process_propagator`.
 - `Trogon.Test.TestTelemetry`, the `:telemetry` event assertions, needs `:telemetry`.
 - `Trogon.Test.TestGRPC`, a fake `GRPC.Server.Stream` that records replies, an interceptor callback, and expectations for client stub calls, needs `:grpc_server` and `:mock_grpc`.
+- `Trogon.Test.TestOpenTelemetry`, which exports the spans a test ends to its mailbox and matches on them as records, needs `:opentelemetry`.
 
 ## Expect a call in a test
 

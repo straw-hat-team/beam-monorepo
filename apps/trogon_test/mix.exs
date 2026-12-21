@@ -48,6 +48,7 @@ defmodule Trogon.Test.MixProject do
       {:grpc, "~> 1.0", optional: true},
       {:grpc_server, "~> 1.0", optional: true},
       {:mock_grpc, "~> 1.0", optional: true},
+      {:opentelemetry, "~> 1.0", optional: true},
       {:opentelemetry_process_propagator, "~> 0.3", optional: true},
       {:telemetry, "~> 1.0", optional: true},
       {:uniq, "~> 0.6", optional: true},

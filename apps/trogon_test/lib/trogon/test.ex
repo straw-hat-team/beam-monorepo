@@ -41,7 +41,8 @@ defmodule Trogon.Test do
   and `Trogon.Test.TestTelemetry` are included when the project depends on
   `:uniq` and `:telemetry`, `Trogon.Test.TestTaskSupervisor` when it depends on
   `:opentelemetry_process_propagator`, and `Trogon.Test.TestGRPC` when it depends on
-  `:grpc_server` and `:mock_grpc`.
+  `:grpc_server` and `:mock_grpc`, and `Trogon.Test.TestOpenTelemetry` when it
+  depends on `:opentelemetry`.
 
   Every expected call a mock records lands in the test's mailbox under the
   `Trogon.Test` tag, whichever mock recorded it. Each `assert_received_*` macro
@@ -198,7 +199,7 @@ defmodule Trogon.Test do
   end
 
   defp helpers do
-    stubbed() ++ telemetry_helpers() ++ grpc_helpers()
+    stubbed() ++ telemetry_helpers() ++ grpc_helpers() ++ open_telemetry_helpers()
   end
 
   if Code.ensure_loaded?(Uniq.UUID) do
@@ -221,6 +222,12 @@ defmodule Trogon.Test do
     defp grpc_helpers, do: [Trogon.Test.TestGRPC]
   else
     defp grpc_helpers, do: []
+  end
+
+  if Code.ensure_loaded?(:otel_batch_processor) do
+    defp open_telemetry_helpers, do: [Trogon.Test.TestOpenTelemetry]
+  else
+    defp open_telemetry_helpers, do: []
   end
 
   if Code.ensure_loaded?(:telemetry) do
