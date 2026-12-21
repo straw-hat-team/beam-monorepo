@@ -224,7 +224,7 @@ defmodule Trogon.Test do
     defp grpc_helpers, do: []
   end
 
-  if Code.ensure_loaded?(:otel_batch_processor) do
+  if Code.ensure_loaded?(:otel_span_processor) do
     defp open_telemetry_helpers, do: [Trogon.Test.TestOpenTelemetry]
   else
     defp open_telemetry_helpers, do: []
