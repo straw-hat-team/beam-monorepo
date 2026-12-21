@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/straw-hat-team/beam-monorepo/compare/trogon_test@v0.8.0...trogon_test@v0.9.0) (2026-12-21)
+
+
+### Features
+
+* **trogon_test:** Add TestOpenTelemetry to assert on exported spans ([#611](https://github.com/straw-hat-team/beam-monorepo/issues/611)) ([3da8b6b](https://github.com/straw-hat-team/beam-monorepo/commit/3da8b6bf0f3e906cf252d7d17d0baa619ac2fec9))
+
 ## [0.8.0](https://github.com/straw-hat-team/beam-monorepo/compare/trogon_test@v0.7.0...trogon_test@v0.8.0) (2026-12-17)
 
 
