@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [1.5.0](https://github.com/straw-hat-team/beam-monorepo/compare/trogon_commanded@v1.4.0...trogon_commanded@v1.5.0) (2026-12-21)
+
+
+### Features
+
+* **trogon_commanded:** Add a guard to tell aggregate contention apart from command failures ([#609](https://github.com/straw-hat-team/beam-monorepo/issues/609)) ([a4e5a17](https://github.com/straw-hat-team/beam-monorepo/commit/a4e5a178552c121026ac79a24948a9580b0d61fb))
+
 ## [1.4.0](https://github.com/straw-hat-team/beam-monorepo/compare/trogon_commanded@v1.3.1...trogon_commanded@v1.4.0) (2026-11-24)
 
 
