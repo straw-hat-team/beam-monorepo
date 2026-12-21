@@ -3,7 +3,7 @@ if Code.ensure_loaded?(:otel_batch_processor) do
     @moduledoc """
     Helpers that assert on the OpenTelemetry spans a test caused.
 
-    Available when the project depends on `:opentelemetry`.
+    Available when the project depends on `:opentelemetry` 1.2 or later.
 
     Export spans with the simple processor in `config/test.exs`, so each span
     is exported as it ends instead of in batches every few seconds:
@@ -100,13 +100,13 @@ if Code.ensure_loaded?(:otel_batch_processor) do
     Returns the events recorded on a `span` record, in the order they were added.
     """
     @spec events(tuple()) :: [tuple()]
-    def events(span(events: events)), do: :otel_events.list(events)
+    def events(span(events: events)), do: events |> :otel_events.list() |> Enum.reverse()
 
     @doc """
-    Returns the links of a `span` record.
+    Returns the links of a `span` record, in the order they were given.
     """
     @spec links(tuple()) :: [tuple()]
-    def links(span(links: links)), do: :otel_links.list(links)
+    def links(span(links: links)), do: links |> :otel_links.list() |> Enum.reverse()
 
     @doc """
     Asserts a span matching the pattern is exported within the `assert_receive`

@@ -82,6 +82,22 @@ defmodule Trogon.Test.TestOpenTelemetryTest do
       assert TestOpenTelemetry.attributes(link) == %{"link.kind" => "follows"}
     end
 
+    test "read events and links in the order they were added" do
+      linked = [Tracer.start_span("first"), Tracer.start_span("second")]
+
+      Tracer.with_span "checkout", %{links: Enum.map(linked, &OpenTelemetry.link/1)} do
+        Tracer.add_event("reserved", %{})
+        Tracer.add_event("charged", %{})
+      end
+
+      span = TestOpenTelemetry.assert_receive_span(TestOpenTelemetry.span(name: "checkout"))
+
+      assert Enum.map(TestOpenTelemetry.events(span), &TestOpenTelemetry.event(&1, :name)) == ["reserved", "charged"]
+
+      assert Enum.map(TestOpenTelemetry.links(span), &TestOpenTelemetry.link(&1, :span_id)) ==
+               Enum.map(linked, &TestOpenTelemetry.span_ctx(&1, :span_id))
+    end
+
     test "reads the status a span ended with" do
       Tracer.with_span "checkout" do
         Tracer.set_status(:error, "card declined")
