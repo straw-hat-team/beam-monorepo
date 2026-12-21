@@ -21,6 +21,13 @@ defmodule Trogon.Test.TestOpenTelemetryTest do
       TestOpenTelemetry.assert_receive_span(TestOpenTelemetry.span(name: "background"))
     end
 
+    test "raises when no span processor is running" do
+      :ok = Application.stop(:opentelemetry)
+      on_exit(fn -> {:ok, _} = Application.ensure_all_started(:opentelemetry) end)
+
+      assert_raise ArgumentError, ~r/otel_simple_processor/, fn -> TestOpenTelemetry.capture_spans() end
+    end
+
     test "leaves the mailbox checks alone" do
       Tracer.with_span("checkout", do: :ok)
 

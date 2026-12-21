@@ -5,10 +5,16 @@ if Code.ensure_loaded?(:otel_batch_processor) do
 
     Available when the project depends on `:opentelemetry`.
 
-    `capture_spans/0` restarts the `:opentelemetry` application so every span
-    that ends is exported to the test's mailbox. The exporter is global: it
-    receives the spans every process ends, not only the test's, so a test that
-    captures spans runs with `async: false`:
+    Export spans with the simple processor in `config/test.exs`, so each span
+    is exported as it ends instead of in batches every few seconds:
+
+        config :opentelemetry,
+          traces_exporter: :none,
+          processors: [{:otel_simple_processor, %{}}]
+
+    `capture_spans/0` points the processor the project runs at the test's
+    mailbox. The exporter is global: it receives the spans every process ends,
+    not only the test's, so a test that captures spans runs with `async: false`:
 
         use ExUnit.Case, async: false
         use Trogon.Test
@@ -45,23 +51,41 @@ if Code.ensure_loaded?(:otel_batch_processor) do
       Record.defrecord(name, spec)
     end
 
-    @doc """
-    Restarts `:opentelemetry` to export every span that ends to the test's
-    mailbox. Once the test exits, the spans go to a process that no longer
-    exists and are dropped, until another test captures them.
+    @processors [
+      {:otel_simple_processor, :otel_simple_processor_global},
+      {:otel_batch_processor, :otel_batch_processor_global}
+    ]
 
-    Spans are exported in batches every millisecond, so assert on them with
+    @doc """
+    Exports every span that ends to the test's mailbox, through the simple or
+    batch processor the running `:opentelemetry` application started.
+
+    It leaves the application and its configuration alone. Once the test
+    exits, the spans go to a process that no longer exists and are dropped,
+    until another test captures them.
+
+    The batch processor exports every few seconds, so assert on spans with
     `assert_receive_span/1`, which waits, rather than `assert_received/1`.
+
+    Raises `ArgumentError` when neither processor is running.
     """
     @spec capture_spans() :: :ok
     def capture_spans do
-      _ = Application.stop(:opentelemetry)
-      Application.put_env(:opentelemetry, :tracer, :otel_tracer_default)
-      Application.put_env(:opentelemetry, :traces_exporter, :none)
-      Application.put_env(:opentelemetry, :processors, [{:otel_batch_processor, %{scheduled_delay_ms: 1}}])
-      {:ok, _} = Application.ensure_all_started(:opentelemetry)
+      processors = for {module, name} <- @processors, Process.whereis(name), do: module
 
-      :otel_batch_processor.set_exporter(:otel_exporter_pid, self())
+      if processors == [] do
+        raise ArgumentError, """
+        expected :opentelemetry to run :otel_simple_processor or :otel_batch_processor, \
+        start :opentelemetry and configure, in config/test.exs:
+
+            config :opentelemetry,
+              traces_exporter: :none,
+              processors: [{:otel_simple_processor, %{}}]
+        """
+      end
+
+      for module <- processors, do: :ok = module.set_exporter(:otel_exporter_pid, self())
+      :ok
     end
 
     @doc """
