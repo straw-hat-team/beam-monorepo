@@ -377,4 +377,58 @@ defmodule Trogon.Test.TestTaskTest do
     [signature] = for {{:function, ^name, ^arity}, _, [signature], _, _} <- docs, do: signature
     signature
   end
+
+  describe "assert_receive_async_stream/2" do
+    test "waits for a call a supervised process makes after the test moved on" do
+      TestTask.expect_async_stream(times: 1)
+      worker = start_supervised!({Agent, fn -> nil end})
+      Trogon.Test.allow(worker)
+
+      Agent.cast(worker, fn _state ->
+        Process.sleep(50)
+        Enum.to_list(MockTask.async_stream([1], & &1, max_concurrency: 2))
+      end)
+
+      TestTask.assert_receive_async_stream([max_concurrency: 2], 1_000)
+      Trogon.Test.assert_empty_mailbox()
+    end
+
+    test "waits the ExUnit assert_receive timeout by default" do
+      TestTask.expect_async_stream(times: 1)
+      worker = start_supervised!({Agent, fn -> nil end})
+      Trogon.Test.allow(worker)
+
+      Agent.cast(worker, fn _state ->
+        Process.sleep(5)
+        Enum.to_list(MockTask.async_stream([1], & &1, []))
+      end)
+
+      TestTask.assert_receive_async_stream([])
+      Trogon.Test.assert_empty_mailbox()
+    end
+
+    test "counts the call as asserted so the mailbox verification passes" do
+      TestTask.expect_async_stream(times: 1)
+      Enum.to_list(MockTask.async_stream([1], & &1, []))
+
+      TestTask.assert_receive_async_stream([], 100)
+    end
+
+    test "fails once the timeout passes without a matching call" do
+      assert_raise ExUnit.AssertionError, fn ->
+        TestTask.assert_receive_async_stream([max_concurrency: 2], 10)
+      end
+    end
+
+    test "fails when the call was made with other options" do
+      TestTask.expect_async_stream(times: 1)
+      Enum.to_list(MockTask.async_stream([1], & &1, max_concurrency: 1))
+
+      assert_raise ExUnit.AssertionError, fn ->
+        TestTask.assert_receive_async_stream([max_concurrency: 2], 10)
+      end
+
+      TestTask.assert_received_async_stream(max_concurrency: 1)
+    end
+  end
 end
