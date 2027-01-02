@@ -5,6 +5,7 @@ defmodule Trogon.TestTest do
   alias Trogon.Test.MockApplication
   alias Trogon.Test.MockDateTime
   alias Trogon.Test.MockEnum
+  alias Trogon.Test.MockExternalService
   alias Trogon.Test.MockProcess
   alias Trogon.Test.MockRand
   alias Trogon.Test.MockTask
@@ -181,6 +182,108 @@ defmodule Trogon.TestTest do
       assert now == ~U[2026-01-01 00:00:00.000000Z]
       TestDateTime.assert_received_utc_now()
       Trogon.Test.assert_empty_mailbox()
+    end
+  end
+
+  describe "allow/2" do
+    test "allows a process on behalf of an explicit owner" do
+      test = self()
+      TestDateTime.expect_utc_now(times: 1, returns: ~U[2026-01-01 00:00:00.000000Z])
+      worker = spawn_worker()
+
+      spawn(fn ->
+        Trogon.Test.allow(worker, owner: test)
+        send(test, :allowed)
+      end)
+
+      assert_receive :allowed
+      assert call_in(worker, &MockDateTime.utc_now/0) == ~U[2026-01-01 00:00:00.000000Z]
+      TestDateTime.assert_received_utc_now()
+      Trogon.Test.assert_empty_mailbox()
+    end
+
+    test "allows the caller's expectations when no owner is given" do
+      TestDateTime.expect_utc_now(times: 1, returns: ~U[2026-01-01 00:00:00.000000Z])
+      worker = spawn_worker()
+      Trogon.Test.allow(worker, [])
+
+      assert call_in(worker, &MockDateTime.utc_now/0) == ~U[2026-01-01 00:00:00.000000Z]
+      TestDateTime.assert_received_utc_now()
+      Trogon.Test.assert_empty_mailbox()
+    end
+
+    test "allows external mocks alongside the library's own" do
+      Mox.expect(MockExternalService, :ping, fn -> :pong end)
+      TestDateTime.expect_utc_now(times: 1, returns: ~U[2026-01-01 00:00:00.000000Z])
+      worker = spawn_worker()
+      Trogon.Test.allow(worker, mocks: [MockExternalService])
+
+      result =
+        call_in(worker, fn ->
+          {MockExternalService.ping(), MockDateTime.utc_now()}
+        end)
+
+      assert result == {:pong, ~U[2026-01-01 00:00:00.000000Z]}
+      TestDateTime.assert_received_utc_now()
+      Trogon.Test.assert_empty_mailbox()
+    end
+
+    test "does not allow external mocks that were not listed" do
+      Mox.expect(MockExternalService, :ping, fn -> :pong end)
+      worker = spawn_worker()
+      Trogon.Test.allow(worker)
+
+      assert {%Mox.UnexpectedCallError{}, _stacktrace} =
+               catch_exit(call_in(worker, &MockExternalService.ping/0))
+
+      assert MockExternalService.ping() == :pong
+    end
+
+    test "rejects an owner that is not a pid" do
+      assert_raise NimbleOptions.ValidationError, ~r/:owner/, fn ->
+        Trogon.Test.allow(self(), owner: :nobody)
+      end
+    end
+
+    test "rejects mocks that are not modules" do
+      assert_raise NimbleOptions.ValidationError, ~r/:mocks/, fn ->
+        Trogon.Test.allow(self(), mocks: ["nope"])
+      end
+    end
+
+    test "rejects an unknown option" do
+      assert_raise NimbleOptions.ValidationError, ~r/:bogus/, fn ->
+        Trogon.Test.allow(self(), bogus: true)
+      end
+    end
+  end
+
+  defp spawn_worker do
+    spawn(fn -> worker_loop() end)
+  end
+
+  defp worker_loop do
+    receive do
+      {:call, from, ref, fun} ->
+        result =
+          try do
+            {:ok, fun.()}
+          rescue
+            error -> {:error, {error, __STACKTRACE__}}
+          end
+
+        send(from, {ref, result})
+        worker_loop()
+    end
+  end
+
+  defp call_in(worker, fun) do
+    ref = make_ref()
+    send(worker, {:call, self(), ref, fun})
+
+    receive do
+      {^ref, {:ok, result}} -> result
+      {^ref, {:error, reason}} -> exit(reason)
     end
   end
 end

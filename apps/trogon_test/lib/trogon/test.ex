@@ -116,9 +116,30 @@ defmodule Trogon.Test do
   """
   @type process :: pid() | atom() | {:global, term()} | {:via, module(), term()}
 
+  @allow_opts_schema NimbleOptions.new!(
+                       owner: [
+                         type: :pid,
+                         doc: """
+                         The test process that set the expectations and stubs. Defaults to the
+                         calling process. Pass it when the caller is not the test, such as a
+                         callback that runs in another process.
+                         """
+                       ],
+                       mocks: [
+                         type: {:list, :atom},
+                         default: [],
+                         doc: """
+                         Mox mocks defined outside `Trogon.Test` to allow alongside its own, such
+                         as a project's own `Mox.defmock/2` modules.
+                         """
+                       ]
+                     )
+
   @doc """
-  Allows a process to use the expectations and stubs the calling test set on
-  every `Trogon.Test` mock.
+  Allows a process to use the expectations and stubs a test set on every
+  `Trogon.Test` mock.
+
+  The test is the calling process unless given `:owner`.
 
   The test's `$callers`, such as a `Task`, need no allowance. A process started
   another way, such as a `GenServer` under a supervisor, does. A name is looked
@@ -127,11 +148,23 @@ defmodule Trogon.Test do
 
       Trogon.Test.allow(MyApp.Worker)
       start_supervised!(MyApp.Worker)
+
+  A process spawned outside the test, where the caller is not the test, names
+  the test as `:owner`, and lists the project's own mocks in `:mocks`:
+
+      test_pid = self()
+
+      Trogon.Test.allow(worker_pid, owner: test_pid, mocks: [MyApp.MockMailer])
+
+  ## Options
+
+  #{NimbleOptions.docs(@allow_opts_schema)}
   """
-  @spec allow(process()) :: :ok
-  def allow(process) do
-    owner = self()
-    Enum.each(mocks(), &Mox.allow(&1, owner, fn -> GenServer.whereis(process) end))
+  @spec allow(process(), keyword()) :: :ok
+  def allow(process, opts \\ []) do
+    opts = NimbleOptions.validate!(opts, @allow_opts_schema)
+    owner = Keyword.get_lazy(opts, :owner, &self/0)
+    Enum.each(mocks() ++ opts[:mocks], &Mox.allow(&1, owner, fn -> GenServer.whereis(process) end))
   end
 
   @doc """

@@ -164,6 +164,30 @@ defmodule Trogon.Test.TestTask do
     end
   end
 
+  @doc """
+  Waits for an expected `async_stream/3` call given `opts`, then asserts on it
+  like `assert_received_async_stream/1`.
+
+  Use it when a process the test does not wait on makes the call, such as a
+  `GenServer` under a supervisor that calls `async_stream/3` after the test
+  moved on, and allow that process with `Trogon.Test.allow/2`. It fails when no
+  matching call arrives within `timeout` milliseconds, which is the ExUnit
+  `assert_receive/3` timeout, 100 milliseconds unless configured, by default.
+
+      TestTask.expect_async_stream(times: 1)
+      Trogon.Test.allow(MyApp.Poller)
+      start_supervised!(MyApp.Poller)
+
+      TestTask.assert_receive_async_stream([max_concurrency: 4], 1_000)
+  """
+  defmacro assert_receive_async_stream(opts, timeout \\ nil) do
+    quote bind_quoted: [opts: opts, timeout: timeout] do
+      Recorder.asserted(
+        ExUnit.Assertions.assert_receive({Trogon.Test, {Trogon.Test.TestTask, {:async_stream, [^opts]}}}, timeout)
+      )
+    end
+  end
+
   defp time_out!(_recorder, _task, :infinity) do
     raise ArgumentError, "Task.await/2 never times out when given :infinity"
   end
